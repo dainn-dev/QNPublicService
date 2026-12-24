@@ -18,8 +18,8 @@ public sealed class ManageFeedbackController : ControllerBase
     public async Task<IActionResult> List(
         [FromQuery] FeedbackStatus? status, [FromQuery] Guid? assignedOfficerId, [FromQuery] FeedbackPriority? priority,
         [FromQuery] Guid? categoryId, [FromQuery] int? wardCode,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-        => Ok(await _feedback.ListForOfficerAsync(status, assignedOfficerId, priority, categoryId, wardCode, page, pageSize, ct));
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null, CancellationToken ct = default)
+        => Ok(await _feedback.ListForOfficerAsync(status, assignedOfficerId, priority, categoryId, wardCode, page, pageSize, ct, search));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)

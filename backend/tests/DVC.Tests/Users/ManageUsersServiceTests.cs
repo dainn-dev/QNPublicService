@@ -97,6 +97,43 @@ public sealed class ManageUsersServiceTests : IDisposable
         page.Items.Single(u => u.Id == bare).FullName.Should().BeNull();
     }
 
+    [Fact]
+    public async Task Create_UnknownRole_DoesNotRegisterAnAccount()
+    {
+        var act = () => _service.CreateAsync(new CreateUserDto("f@dvc.local", "f", "Pw@123456", "F", null, null, "wizard"));
+
+        await act.Should().ThrowAsync<FluentValidation.ValidationException>();
+        _identity.Registered.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SuperRole_CanOnlyBeGrantedRevokedOrLocked_BySuper()
+    {
+        var admin = Guid.NewGuid();
+        var target = await _identity.RegisterAsync("g@dvc.local", "g", "Pw@123456");
+
+        var grant = () => _service.AssignRoleAsync(target, Roles.Super, admin, actorIsSuper: false);
+        await grant.Should().ThrowAsync<ForbiddenException>();
+
+        await _service.AssignRoleAsync(target, Roles.Super, admin, actorIsSuper: true);
+        var revoke = () => _service.RemoveRoleAsync(target, Roles.Super, admin, actorIsSuper: false);
+        var lockOut = () => _service.SetLockedAsync(target, true, admin, actorIsSuper: false);
+        await revoke.Should().ThrowAsync<ForbiddenException>();
+        await lockOut.Should().ThrowAsync<ForbiddenException>();
+    }
+
+    [Fact]
+    public async Task Admin_CannotLockThemself_OrDropOwnAdminRole()
+    {
+        var me = await _identity.RegisterAsync("h@dvc.local", "h", "Pw@123456");
+
+        var lockSelf = () => _service.SetLockedAsync(me, true, me, actorIsSuper: false);
+        var demoteSelf = () => _service.RemoveRoleAsync(me, Roles.Admin, me, actorIsSuper: false);
+
+        await lockSelf.Should().ThrowAsync<ForbiddenException>();
+        await demoteSelf.Should().ThrowAsync<ForbiddenException>();
+    }
+
     private sealed class FakeIdentity : IIdentityService
     {
         private readonly FakeUserAdmin _store;
@@ -127,7 +164,7 @@ public sealed class ManageUsersServiceTests : IDisposable
         public void Seed(Guid id, string email, string username) =>
             _users[id] = (email, username, new List<string>());
 
-        public Task<PagedResult<AdminUserDto>> GetUsersAsync(int page, int pageSize, string? search, CancellationToken ct = default)
+        public Task<PagedResult<AdminUserDto>> GetUsersAsync(int page, int pageSize, string? search, CancellationToken ct = default, UserListFilter? filter = null)
         {
             var items = _users.Select(kv => ToDto(kv.Key)).ToList();
             return Task.FromResult(new PagedResult<AdminUserDto>(items, page, pageSize, items.Count));

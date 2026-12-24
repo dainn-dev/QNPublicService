@@ -26,6 +26,11 @@ public sealed class ServicePointsController : ControllerBase
         => Ok(await _points.GetAsync(id, ct));
 
     // ----- Admin CRUD -----
+    [HttpGet("admin/service-points")]
+    [Authorize(Roles = "admin,super")]
+    public async Task<IActionResult> AdminList(CancellationToken ct)
+        => Ok(await _points.ListAsync(null, null, null, includeInactive: true, ct));
+
     [HttpPost("admin/service-points")]
     [Authorize(Roles = "admin,super")]
     public async Task<IActionResult> Create([FromBody] CreateServicePointDto dto, CancellationToken ct)

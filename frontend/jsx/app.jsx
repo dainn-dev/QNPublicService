@@ -113,7 +113,10 @@ function LocationDialog({ lang, onSelect }) {
 function App() {
   const [tw, setTweak] = useTweaks(TWEAK_DEFAULTS);
   const [lang, setLang] = React.useState(() => localStorage.getItem('qng-portal-lang') || 'vi');
-  const [loggedIn, setLoggedIn] = React.useState(() => localStorage.getItem('qng-portal-auth') !== 'no');
+  const [loggedIn, setLoggedIn] = React.useState(() => window.Auth.isAuthenticated());
+  const [user, setUser] = React.useState(null);
+  const [unread, setUnread] = React.useState(0);
+  const returnTo = React.useRef(null);
   const [{ path, params }, setRoute] = React.useState(parseHash());
   const [province, setProvince] = React.useState(() => localStorage.getItem('qng-portal-province'));
 
@@ -149,7 +152,40 @@ function App() {
     else location.hash = hash;
   };
 
-  const onLogin = () => { setLoggedIn(true); localStorage.setItem('qng-portal-auth', 'yes'); navigate('home'); };
+  const onLogin = () => {
+    setLoggedIn(true);
+    // Đăng nhập đè lên phiên khác thì loggedIn không đổi → phải tải lại hồ sơ.
+    setUser(null);
+    window.Citizen.profile().then(setUser).catch(() => {});
+    refreshUnread();
+    const target = returnTo.current;
+    returnTo.current = null;
+    if (target) location.hash = target; else navigate('home');
+  };
+  const onLogout = async () => {
+    await window.Auth.logout();
+    setLoggedIn(false);
+    navigate('home');
+  };
+
+  // Phiên hết hạn (refresh thất bại) → về trạng thái chưa đăng nhập.
+  React.useEffect(() => {
+    const onExpired = () => setLoggedIn(false);
+    window.addEventListener('qng-auth-expired', onExpired);
+    return () => window.removeEventListener('qng-auth-expired', onExpired);
+  }, []);
+
+  const refreshUnread = React.useCallback(() => {
+    if (!window.Auth.isAuthenticated()) return;
+    API.notifications.list(true).then((l) => setUnread(l.length)).catch(() => {});
+  }, []);
+
+  React.useEffect(() => {
+    if (!loggedIn) { setUser(null); setUnread(0); return; }
+    window.Citizen.profile().then(setUser).catch(() => {});
+  }, [loggedIn]);
+
+  React.useEffect(() => { refreshUnread(); }, [loggedIn, path]);
 
   // ---- Định tuyến ----
   // Các trang yêu cầu đăng nhập
@@ -160,6 +196,7 @@ function App() {
 
   let screen;
   if (!loggedIn && isProtected) {
+    returnTo.current = location.hash;
     screen = <LoginRequired lang={lang} navigate={navigate}/>;
   } else if (path === 'home') {
     screen = tw.homeVariant === 'B' ? <HomeB lang={lang} navigate={navigate}/> : <HomeA lang={lang} navigate={navigate}/>;
@@ -170,7 +207,7 @@ function App() {
   } else if (path === 'points') {
     screen = <ServicePointSearch lang={lang} navigate={navigate}/>;
   } else if (seg[0] === 'points' && seg[1]) {
-    screen = <ServicePointDetail lang={lang} navigate={navigate} pointId={seg[1]}/>;
+    screen = <ServicePointDetail lang={lang} navigate={navigate} pointId={seg[1]} loggedIn={loggedIn}/>;
   } else if (seg[0] === 'route' && seg[1]) {
     screen = <RouteScreen lang={lang} navigate={navigate} pointId={seg[1]}/>;
   } else if (path === 'services') {
@@ -180,7 +217,7 @@ function App() {
   } else if (seg[0] === 'services' && seg[1]) {
     screen = <ServiceCatalog lang={lang} navigate={navigate} categoryId={seg[1]}/>;
   } else if (path === 'requests/create') {
-    screen = <CreateRequest lang={lang} navigate={navigate} params={params}/>;
+    screen = <CreateRequest lang={lang} navigate={navigate} params={params} user={user}/>;
   } else if (path === 'track') {
     screen = <TrackRequest lang={lang} navigate={navigate}/>;
   } else if (seg[0] === 'requests' && seg[1]) {
@@ -191,10 +228,9 @@ function App() {
     screen = <CreateFeedback lang={lang} navigate={navigate}/>;
   } else if (seg[0] === 'feedback' && seg[1]) {
     screen = <FeedbackDetail lang={lang} navigate={navigate} feedbackId={decodeURIComponent(seg.slice(1).join('/'))}/>;
-  } else if (path === 'profile') {
-    screen = <ProfileScreen lang={lang} navigate={navigate} tab={params.tab} onLogout={() => { setLoggedIn(false); localStorage.setItem('qng-portal-auth', 'no'); navigate('home'); }}/>;
-  } else if (path === 'notifications') {
-    screen = <ProfileScreen lang={lang} navigate={navigate} tab="notifications" onLogout={() => { setLoggedIn(false); localStorage.setItem('qng-portal-auth', 'no'); navigate('home'); }}/>;
+  } else if (path === 'profile' || path === 'notifications') {
+    screen = <ProfileScreen lang={lang} navigate={navigate} tab={path === 'notifications' ? 'notifications' : params.tab}
+      user={user} onUserChange={setUser} onNotificationsChange={refreshUnread} onLogout={onLogout}/>;
   } else if (path === 'announcements') {
     screen = <AnnouncementsScreen lang={lang} navigate={navigate}/>;
   } else if (seg[0] === 'announcements' && seg[1]) {
@@ -209,7 +245,7 @@ function App() {
 
   return (
     <React.Fragment>
-      <Header lang={lang} setLang={setLang} route={path === 'track' ? 'track' : path} navigate={navigate} loggedIn={loggedIn} city={province}/>
+      <Header lang={lang} setLang={setLang} route={path === 'track' ? 'track' : path} navigate={navigate} loggedIn={loggedIn} city={province} userName={(user && (user.fullName || user.email)) || ''} unread={unread}/>
       <div key={path} className="fade-up">{screen}</div>
       {!isAuthScreen && <Footer lang={lang} navigate={navigate}/>}
       {!province && <LocationDialog lang={lang} onSelect={(p) => { setProvince(p); localStorage.setItem('qng-portal-province', p); }}/>}
@@ -229,4 +265,22 @@ function App() {
   );
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+// Nạp danh mục từ API trước khi dựng giao diện.
+function Root() {
+  const [{ ready, failed }, setState] = React.useState({ ready: false, failed: false });
+  const load = React.useCallback(() => {
+    setState({ ready: false, failed: false });
+    window.Citizen.bootstrap()
+      .then(() => setState({ ready: true, failed: false }))
+      .catch(() => setState({ ready: false, failed: true }));
+  }, []);
+  React.useEffect(load, [load]);
+  if (ready) return <App/>;
+  return (
+    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+      <ApiState loading={!failed} error={failed} reload={load} lang={localStorage.getItem('qng-portal-lang') || 'vi'}/>
+    </main>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<Root/>);

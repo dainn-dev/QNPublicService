@@ -23,7 +23,7 @@ internal sealed class DainnUserUserAdminAdapter : IUserAdminService
         _users = users;
     }
 
-    public async Task<PagedResult<AdminUserDto>> GetUsersAsync(int page, int pageSize, string? search, CancellationToken ct = default)
+    public async Task<PagedResult<AdminUserDto>> GetUsersAsync(int page, int pageSize, string? search, CancellationToken ct = default, UserListFilter? filter = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
@@ -32,9 +32,17 @@ internal sealed class DainnUserUserAdminAdapter : IUserAdminService
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim().ToLower();
+            var alsoIds = filter?.AlsoMatchIds?.ToList() ?? new List<Guid>();
             query = query.Where(u =>
                 (u.Email != null && u.Email.ToLower().Contains(term)) ||
-                (u.Username != null && u.Username.ToLower().Contains(term)));
+                (u.Username != null && u.Username.ToLower().Contains(term)) ||
+                alsoIds.Contains(u.Id));
+        }
+        if (!string.IsNullOrWhiteSpace(filter?.Role))
+        {
+            var role = filter.Role;
+            query = query.Where(u => _db.UserRoles.Any(ur =>
+                ur.UserId == u.Id && _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == role)));
         }
 
         var total = await query.CountAsync(ct);
@@ -94,7 +102,9 @@ internal sealed class DainnUserUserAdminAdapter : IUserAdminService
             .Join(_db.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => r.Name)
             .ToListAsync(ct);
 
-        var isLocked = u.LockoutEnd.HasValue && u.LockoutEnd.Value > DateTime.UtcNow;
+        // An admin lock sets the status; repeated failed logins set LockoutEnd instead.
+        var isLocked = u.Status == DainnUser.Core.Enums.UserStatus.Locked
+            || (u.LockoutEnd.HasValue && u.LockoutEnd.Value > DateTime.UtcNow);
         return new AdminUserDto(u.Id, u.Email, u.Username, u.Status.ToString(), isLocked, u.LastLoginAt, roleNames);
     }
 

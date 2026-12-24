@@ -28,6 +28,7 @@ public sealed class GeoService
 
     public async Task<ProvinceDto> CreateProvinceAsync(CreateProvinceDto dto, CancellationToken ct = default)
     {
+        ValidateUnit(dto.Code, dto.Name);
         if (await _db.Provinces.AnyAsync(p => p.Code == dto.Code, ct))
             throw new ConflictException($"Province code '{dto.Code}' already exists.");
 
@@ -48,6 +49,7 @@ public sealed class GeoService
     {
         var entity = await _db.Provinces.FirstOrDefaultAsync(p => p.Code == code, ct)
             ?? throw NotFoundException.For("Province", code);
+        ValidateUnit(code, dto.Name);
         entity.Name = dto.Name;
         entity.CodeName = dto.CodeName;
         entity.DivisionType = dto.DivisionType;
@@ -76,6 +78,7 @@ public sealed class GeoService
 
     public async Task<WardDto> CreateWardAsync(CreateWardDto dto, CancellationToken ct = default)
     {
+        ValidateUnit(dto.Code, dto.Name);
         if (await _db.Wards.AnyAsync(w => w.Code == dto.Code, ct))
             throw new ConflictException($"Ward code '{dto.Code}' already exists.");
         if (!await _db.Provinces.AnyAsync(p => p.Code == dto.ProvinceCode, ct))
@@ -101,6 +104,7 @@ public sealed class GeoService
         if (dto.ProvinceCode != entity.ProvinceCode &&
             !await _db.Provinces.AnyAsync(p => p.Code == dto.ProvinceCode, ct))
             throw NotFoundException.For("Province", dto.ProvinceCode);
+        ValidateUnit(code, dto.Name);
 
         entity.Name = dto.Name;
         entity.CodeName = dto.CodeName;
@@ -121,6 +125,12 @@ public sealed class GeoService
 
         _db.Wards.Remove(entity);
         await _db.SaveChangesAsync(ct);
+    }
+
+    private static void ValidateUnit(int code, string? name)
+    {
+        if (code <= 0) Validate.Fail("code", "code must be a positive number.");
+        Validate.Text(name, "name", 255);
     }
 
     private static ProvinceDto ToDto(Province p) => new(p.Code, p.Name, p.CodeName, p.DivisionType, p.PhoneCode);

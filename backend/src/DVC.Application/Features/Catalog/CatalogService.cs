@@ -21,6 +21,8 @@ public sealed class CatalogService
 
     public async Task<ServiceCategoryDto> CreateCategoryAsync(CreateServiceCategoryDto dto, CancellationToken ct = default)
     {
+        Validate.Text(dto.Code, "code", 50);
+        ValidateNames(dto.Name, dto.NameEn);
         if (await _db.ServiceCategories.AnyAsync(c => c.Code == dto.Code, ct))
             throw new ConflictException($"Service category code '{dto.Code}' already exists.");
 
@@ -43,6 +45,7 @@ public sealed class CatalogService
     {
         var entity = await _db.ServiceCategories.FirstOrDefaultAsync(c => c.Id == id, ct)
             ?? throw NotFoundException.For("Service category", id);
+        ValidateNames(dto.Name, dto.NameEn);
         entity.Name = dto.Name;
         entity.NameEn = dto.NameEn;
         entity.Description = dto.Description;
@@ -87,6 +90,8 @@ public sealed class CatalogService
     {
         if (!await _db.ServiceCategories.AnyAsync(c => c.Id == dto.CategoryId, ct))
             throw NotFoundException.For("Service category", dto.CategoryId);
+        Validate.Text(dto.Code, "code", 50);
+        ValidateService(dto.Name, dto.NameEn, dto.ProcessingTimeDays, dto.Fee);
         if (await _db.PublicServices.AnyAsync(s => s.Code == dto.Code, ct))
             throw new ConflictException($"Public service code '{dto.Code}' already exists.");
 
@@ -114,6 +119,7 @@ public sealed class CatalogService
             ?? throw NotFoundException.For("Public service", id);
         if (!await _db.ServiceCategories.AnyAsync(c => c.Id == dto.CategoryId, ct))
             throw NotFoundException.For("Service category", dto.CategoryId);
+        ValidateService(dto.Name, dto.NameEn, dto.ProcessingTimeDays, dto.Fee);
 
         entity.CategoryId = dto.CategoryId;
         entity.Name = dto.Name;
@@ -133,8 +139,23 @@ public sealed class CatalogService
     {
         var entity = await _db.PublicServices.FirstOrDefaultAsync(s => s.Id == id, ct)
             ?? throw NotFoundException.For("Public service", id);
+        if (await _db.ServiceRequests.AnyAsync(r => r.PublicServiceId == id, ct))
+            throw new ConflictException("Cannot delete a service that already has applications. Deactivate it instead.");
         _db.PublicServices.Remove(entity);
         await _db.SaveChangesAsync(ct);
+    }
+
+    private static void ValidateNames(string? name, string? nameEn)
+    {
+        Validate.Text(name, "name", 255);
+        Validate.MaxLength(nameEn, "nameEn", 255);
+    }
+
+    private static void ValidateService(string? name, string? nameEn, int? processingDays, decimal fee)
+    {
+        ValidateNames(name, nameEn);
+        if (processingDays < 0) Validate.Fail("processingTimeDays", "processingTimeDays cannot be negative.");
+        if (fee < 0) Validate.Fail("fee", "fee cannot be negative.");
     }
 
     private static ServiceCategoryDto ToDto(ServiceCategory c) =>

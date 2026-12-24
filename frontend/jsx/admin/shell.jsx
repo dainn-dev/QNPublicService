@@ -114,19 +114,34 @@ function AdminSearchBox({ lang, navigate }) {
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
 
-  const ql = q.trim().toLowerCase();
+  // Gợi ý lấy từ API thật; chờ người dùng ngừng gõ rồi mới gọi.
+  const term = useDebounced(q.trim(), 250);
+  const ql = term.toLowerCase();
   const active = ql.length >= 3;
-  const match = (text) => text.toLowerCase().includes(ql);
-  const groups = active ? [
-    { label: t('ad_users'), icon: 'user', route: 'users',
-      items: window.ADATA.users.filter((u) => match(u.name + u.phone + u.email)).slice(0, 4).map((u) => ({ title: u.name, sub: u.phone })) },
-    { label: t('c_services'), icon: 'doc', route: 'services',
-      items: window.DATA.services.filter((s) => match(s.vi + ' ' + s.en)).slice(0, 4).map((s) => ({ title: pick(s, lang), sub: fmtFee(s.fee, t) })) },
-    { label: t('c_points'), icon: 'mappin', route: 'points',
-      items: window.DATA.servicePoints.filter((p) => match(p.vi + ' ' + p.en + ' ' + p.address)).slice(0, 3).map((p) => ({ title: pick(p, lang), sub: p.address })) },
-    { label: t('ad_officers'), icon: 'shield', route: 'officers',
-      items: window.ADATA.officerProfiles.filter((o) => match(o.name + o.dept)).slice(0, 3).map((o) => ({ title: o.name, sub: o.dept })) },
-  ].filter((g) => g.items.length > 0) : [];
+  const [groups, setGroups] = React.useState([]);
+
+  React.useEffect(() => {
+    if (!active) { setGroups([]); return; }
+    let alive = true;
+    const API = window.API;
+    const match = (text) => String(text || '').toLowerCase().includes(ql);
+    const safe = (p) => p.catch(() => []);
+    Promise.all([
+      safe(API.admin.searchUsers(term)),
+      safe(API.getServices({})),
+      safe(API.admin.getPoints()),
+      safe(API.admin.officers.list()),
+    ]).then(([users, services, points, officers]) => {
+      if (!alive) return;
+      setGroups([
+        { label: t('ad_users'), icon: 'user', route: 'users', items: users.slice(0, 4).map((u) => ({ title: u.name, sub: u.phone || u.email })) },
+        { label: t('c_services'), icon: 'doc', route: 'services', items: services.filter((s) => match(s.vi + ' ' + s.en)).slice(0, 4).map((s) => ({ title: pick(s, lang), sub: fmtFee(s.fee, t) })) },
+        { label: t('c_points'), icon: 'mappin', route: 'points', items: points.filter((p) => match(p.vi + ' ' + p.en + ' ' + p.address)).slice(0, 3).map((p) => ({ title: pick(p, lang), sub: p.address })) },
+        { label: t('ad_officers'), icon: 'shield', route: 'officers', items: officers.filter((o) => match(o.fullName + ' ' + (o.department || ''))).slice(0, 3).map((o) => ({ title: o.fullName, sub: o.department || '' })) },
+      ].filter((g) => g.items.length > 0));
+    });
+    return () => { alive = false; };
+  }, [term, lang]);
 
   return (
     <div ref={ref} style={{ position: 'relative', flex: '0 1 420px' }}>

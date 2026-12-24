@@ -17,7 +17,7 @@ function opApplyIdentity(user, officer) {
   const name = (officer && officer.fullName) || (user && user.name) || 'Cán bộ';
   const title = officer && (officer.position || officer.department);
   window.ODATA.me = {
-    id: (officer && officer.profileId) || (user && user.id) || null,
+    id: (officer && officer.profileId) || null, // phân công dùng id hồ sơ cán bộ, không phải id tài khoản
     userId: user && user.id || null,
     name: name,
     role: { vi: title || 'Cán bộ', en: title || 'Officer' },

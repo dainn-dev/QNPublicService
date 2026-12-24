@@ -51,7 +51,7 @@ function ServiceCatalog({ lang, navigate, categoryId, initialQuery }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 16, marginBottom: 24 }}>
           {services.length === 0 && <EmptyState title={t('empty')}/>}
           {services.map((s) => {
-            const c = window.DATA.categories.find((x) => x.id === s.categoryId);
+            const c = window.DATA.categories.find((x) => x.id === s.categoryId) || { icon: 'doc', vi: '', en: '' };
             return (
               <button key={s.id} onClick={() => navigate('services/detail/' + s.id)} className="card card-hover"
                 style={{ padding: 22, background: '#fff', cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 11 }}>
@@ -81,8 +81,9 @@ function ServiceCatalog({ lang, navigate, categoryId, initialQuery }) {
 // ---------- Chi tiết thủ tục ----------
 function ServiceDetail({ lang, navigate, serviceId }) {
   const t = useT(lang);
-  const s = window.DATA.services.find((x) => x.id === serviceId) || window.DATA.services[0];
-  const c = window.DATA.categories.find((x) => x.id === s.categoryId);
+  const s = window.DATA.services.find((x) => x.id === serviceId);
+  if (!s) return <NotFoundScreen lang={lang} navigate={navigate} back="services" />;
+  const c = window.DATA.categories.find((x) => x.id === s.categoryId) || { id: 'all', icon: 'doc', vi: '', en: '' };
   const points = window.DATA.servicePoints.filter((p) => p.serviceIds.includes(s.id));
 
   return (

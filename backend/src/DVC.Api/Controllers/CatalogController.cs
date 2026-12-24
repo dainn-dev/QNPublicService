@@ -52,6 +52,11 @@ public sealed class CatalogController : ControllerBase
         return NoContent();
     }
 
+    [HttpGet("admin/public-services")]
+    [Authorize(Roles = "admin,super")]
+    public async Task<IActionResult> AdminGetServices(CancellationToken ct)
+        => Ok(await _catalog.GetServicesAsync(null, includeInactive: true, null, ct));
+
     [HttpPost("admin/public-services")]
     [Authorize(Roles = "admin,super")]
     public async Task<IActionResult> CreateService([FromBody] CreatePublicServiceDto dto, CancellationToken ct)

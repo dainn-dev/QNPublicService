@@ -108,8 +108,15 @@ function AssignModal({ lang, current, officers, onClose, onAssign }) {
 
 }
 
+function SearchChip({ term, onClear }) {
+  return (
+    <button type="button" className="btn btn-soft btn-sm" onClick={onClear}>
+      “{term}” <Icon name="x" size={13} />
+    </button>);
+}
+
 // ---------- Danh sách hồ sơ ----------
-function OfficerRequests({ lang, navigate, showToast }) {
+function OfficerRequests({ lang, navigate, showToast, search, clearSearch }) {
   const t = useT(lang);
   const API = window.API;
   const [fStatus, setFStatus] = React.useState('all');
@@ -129,11 +136,12 @@ function OfficerRequests({ lang, navigate, showToast }) {
     publicServiceId: fService === 'all' ? null : fService,
     servicePointId: fPoint === 'all' ? null : fPoint,
     assignedOfficerId: fOfficer === 'all' ? null : fOfficer,
+    search,
     page, pageSize: PAGE_SIZE,
-  }, { signal }), [fStatus, fService, fPoint, fOfficer, page]);
+  }, { signal }), [fStatus, fService, fPoint, fOfficer, page, search]);
 
   // Đổi bộ lọc → quay về trang 1.
-  React.useEffect(() => { setPage(1); }, [fStatus, fService, fPoint, fOfficer]);
+  React.useEffect(() => { setPage(1); }, [fStatus, fService, fPoint, fOfficer, search]);
 
   const paged = list.data;
   const rows = (paged && paged.items) || [];
@@ -183,6 +191,7 @@ function OfficerRequests({ lang, navigate, showToast }) {
           <option value="all">{t('tbl_officer')}: {t('all')}</option>
           {cat.officers.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
+        {search && <SearchChip term={search} onClear={clearSearch} />}
       </div>
 
       {/* Bảng */}
@@ -349,7 +358,7 @@ function OfficerRequestDetail({ lang, navigate, showToast, requestId }) {
                   [t('tbl_submitted'), r.submitted || '—'],
                   [t('tbl_due'), r.due || '—']].
                   map(([label, value], i) =>
-                  <div key={i} style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 12, padding: '10px 0', borderTop: i ? '1px solid var(--line-soft)' : 'none', fontSize: 'var(--fs-14)' }}>
+                  <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 150px) minmax(0, 1fr)', overflowWrap: 'anywhere', gap: 12, padding: '10px 0', borderTop: i ? '1px solid var(--line-soft)' : 'none', fontSize: 'var(--fs-14)' }}>
                       <span style={{ color: 'var(--ink-3)' }}>{label}</span>
                       <strong style={{ fontWeight: 600 }}>{value}</strong>
                     </div>
@@ -436,8 +445,9 @@ function OfficerRequestDetail({ lang, navigate, showToast, requestId }) {
                     </select>
                   </div>
                   <div className="field">
-                    <label className="field-label" htmlFor="ord-note">{t('dt_note_internal')}</label>
+                    <label className="field-label" htmlFor="ord-note">{t('dt_note')}</label>
                     <textarea id="ord-note" className="textarea" style={{ minHeight: 84 }} placeholder={t('dt_note_ph')} value={note} onChange={(e) => setNote(e.target.value)}></textarea>
+                    <span className="field-hint">{t('dt_note_hint_req')}</span>
                   </div>
                   <button className="btn btn-primary" style={{ justifyContent: 'center' }} onClick={save} disabled={busy || (terminal && !note.trim())}>
                     <Icon name="check" size={16} />{t('act_save')}
@@ -486,7 +496,7 @@ function OfficerRequestDetail({ lang, navigate, showToast, requestId }) {
       {assigning && r &&
       <AssignModal lang={lang} officers={cat.officers} current={r.officerId} onClose={() => setAssigning(false)} onAssign={reassign} />
       }
-      <style>{`@media (max-width: 980px) { .ord-grid { grid-template-columns: 1fr !important; } .ord-grid > div { position: static !important; } }`}</style>
+      <style>{`@media (max-width: 980px) { .ord-grid { grid-template-columns: minmax(0, 1fr) !important; } .ord-grid > div { position: static !important; } }`}</style>
     </div>);
 
 }

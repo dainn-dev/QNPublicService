@@ -32,7 +32,7 @@ function useFeedbackCatalogs() {
 }
 
 // ---------- Danh sách phản ánh ----------
-function OfficerFeedback({ lang, navigate, showToast }) {
+function OfficerFeedback({ lang, navigate, showToast, search, clearSearch }) {
   const t = useT(lang);
   const API = window.API;
   const [fStatus, setFStatus] = React.useState('all');
@@ -51,11 +51,12 @@ function OfficerFeedback({ lang, navigate, showToast }) {
     categoryId: fCat === 'all' ? null : fCat,
     priority: fPriority === 'all' ? null : fPriority,
     wardCode: fWard === 'all' ? null : fWard,
+    search,
     page, pageSize: PAGE_SIZE,
-  }, { signal }), [fStatus, fCat, fPriority, fWard, page]);
+  }, { signal }), [fStatus, fCat, fPriority, fWard, page, search]);
 
   // Đổi bộ lọc → quay về trang 1.
-  React.useEffect(() => { setPage(1); }, [fStatus, fCat, fPriority, fWard]);
+  React.useEffect(() => { setPage(1); }, [fStatus, fCat, fPriority, fWard, search]);
 
   const paged = list.data;
   const rows = (paged && paged.items) || [];
@@ -91,8 +92,9 @@ function OfficerFeedback({ lang, navigate, showToast }) {
         </select>
         <select className="select" style={selStyle} value={fWard} onChange={(e) => setFWard(e.target.value)} aria-label={t('tbl_ward')}>
           <option value="all">{t('tbl_ward')}: {t('all')}</option>
-          {cat.wards.map((w) => <option key={w.code} value={w.code}>{w.name}</option>)}
+          {localWards(cat.wards).map((w) => <option key={w.code} value={w.code}>{w.name}</option>)}
         </select>
+        {search && <SearchChip term={search} onClear={clearSearch} />}
       </div>
 
       {/* Bảng */}
@@ -159,6 +161,20 @@ function OfficerFeedback({ lang, navigate, showToast }) {
   );
 }
 
+// Bản đồ vị trí. Là component riêng để được dựng lại mỗi khi khối chi tiết gắn lại
+// (sau mỗi lần lưu, khối này bị thay bằng vòng tải rồi mới hiện lại).
+function FeedbackLocationMap({ lat, lng }) {
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    const map = L.map(ref.current, { scrollWheelZoom: false }).setView([lat, lng], 16);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }).addTo(map);
+    const icon = L.divIcon({ className: '', html: `<div style="width:32px;height:32px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--primary);border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);"></div>`, iconSize: [32, 32], iconAnchor: [16, 28] });
+    L.marker([lat, lng], { icon }).addTo(map);
+    return () => map.remove();
+  }, [lat, lng]);
+  return <div ref={ref} style={{ height: 210, zIndex: 0, position: 'relative' }}></div>;
+}
+
 // ---------- Chi tiết phản ánh (cán bộ) ----------
 function OfficerFeedbackDetail({ lang, navigate, showToast, feedbackId }) {
   const t = useT(lang);
@@ -179,19 +195,6 @@ function OfficerFeedbackDetail({ lang, navigate, showToast, feedbackId }) {
 
   // Đồng bộ trạng thái đang chọn khi tải xong / đổi phản ánh.
   React.useEffect(() => { if (f) setNewStatus(f.status); }, [f && f.status, feedbackId]);
-
-  // Bản đồ vị trí — khởi tạo sau khi tải xong và có toạ độ.
-  const mapDiv = React.useRef(null);
-  const mapRef = React.useRef(null);
-  React.useEffect(() => {
-    if (!f || f.lat == null || f.lng == null || !mapDiv.current || mapRef.current) return;
-    const map = L.map(mapDiv.current, { scrollWheelZoom: false }).setView([f.lat, f.lng], 16);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '&copy; OpenStreetMap contributors &copy; CARTO', subdomains: 'abcd', maxZoom: 19 }).addTo(map);
-    const icon = L.divIcon({ className: '', html: `<div style="width:32px;height:32px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--primary);border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);"></div>`, iconSize: [32, 32], iconAnchor: [16, 28] });
-    L.marker([f.lat, f.lng], { icon }).addTo(map);
-    mapRef.current = map;
-    return () => { map.remove(); mapRef.current = null; };
-  }, [f && f.rawId, f && f.lat, f && f.lng]);
 
   const reassign = (officerId) => {
     setAssigning(false);
@@ -329,8 +332,9 @@ function OfficerFeedbackDetail({ lang, navigate, showToast, feedbackId }) {
                     </select>
                   </div>
                   <div className="field">
-                    <label className="field-label" htmlFor="ofd-note">{t('dt_note_internal')}</label>
+                    <label className="field-label" htmlFor="ofd-note">{t('dt_note')}</label>
                     <textarea id="ofd-note" className="textarea" style={{ minHeight: 72 }} placeholder={t('dt_note_ph')} value={note} onChange={(e) => setNote(e.target.value)}></textarea>
+                    <span className="field-hint">{t('dt_note_hint_fb')}</span>
                   </div>
                   <button className="btn btn-primary" style={{ justifyContent: 'center' }} onClick={save} disabled={busy || (terminal && !note.trim())}>
                     <Icon name="check" size={16}/>{t('act_save')}
@@ -341,7 +345,7 @@ function OfficerFeedbackDetail({ lang, navigate, showToast, feedbackId }) {
                 {f.lat != null && f.lng != null &&
                   <section className="card" style={{ background: '#fff', overflow: 'hidden' }}>
                     <div style={{ padding: '16px 20px 10px' }}><h2 style={{ fontSize: 'var(--fs-15)' }}>{t('fb_gps')}</h2></div>
-                    <div ref={mapDiv} style={{ height: 210, zIndex: 0, position: 'relative' }}></div>
+                    <FeedbackLocationMap lat={f.lat} lng={f.lng}/>
                   </section>}
 
                 {/* Trao đổi nội bộ (comment isInternal) */}

@@ -1,5 +1,5 @@
 // ============================================================
-// Dữ liệu & i18n Trang quản trị — TP. Quảng Ngãi (mô phỏng)
+// Dữ liệu & i18n Trang quản trị — TP. Quảng Ngãi (dữ liệu thật lấy qua js/api.js)
 // Nạp sau js/i18n.js, js/data.js, js/officer-data.js
 // ============================================================
 
@@ -51,6 +51,9 @@ Object.assign(window.I18N.vi, {
   o_position: 'Chức vụ',
   o_workload: 'Đang xử lý',
   o_assign_dept: 'Phân công đơn vị',
+  o_add: 'Thêm cán bộ',
+  o_account: 'Tài khoản',
+  au_super_only: 'Chỉ quản trị viên cấp cao (super) được xem nhật ký hệ thống.',
 
   // Danh mục
   c_service_categories: 'Lĩnh vực dịch vụ',
@@ -108,7 +111,7 @@ Object.assign(window.I18N.vi, {
   n_recipients: 'Người nhận',
   n_recipients_ph: 'Tìm theo tên hoặc số điện thoại…',
   n_sent: 'Đã gửi thông báo',
-  n_emergency_note: 'Cảnh báo khẩn cấp sẽ ghi đè chế độ im lặng và gửi SMS dự phòng.',
+  n_emergency_note: 'Cảnh báo khẩn cấp được gửi ngay tới toàn bộ công dân trên Cổng.',
 
   // Audit
   au_time: 'Thời gian',
@@ -175,6 +178,9 @@ Object.assign(window.I18N.en, {
   o_position: 'Position',
   o_workload: 'In progress',
   o_assign_dept: 'Assign unit',
+  o_add: 'Add officer',
+  o_account: 'Account',
+  au_super_only: 'Only super administrators can read the audit log.',
 
   c_service_categories: 'Service categories',
   c_services: 'Public services',
@@ -230,7 +236,7 @@ Object.assign(window.I18N.en, {
   n_recipients: 'Recipients',
   n_recipients_ph: 'Search by name or phone number…',
   n_sent: 'Notification sent',
-  n_emergency_note: 'Emergency alerts override silent mode and send backup SMS.',
+  n_emergency_note: 'Emergency alerts are delivered to every citizen on the portal right away.',
 
   au_time: 'Time',
   au_user: 'User',
@@ -251,7 +257,7 @@ Object.assign(window.I18N.en, {
 });
 
 window.ADATA = {
-  me: { name: 'Phạm Quốc Trung', role: { vi: 'Quản trị viên hệ thống', en: 'System Administrator' }, initials: 'QT' },
+  me: { name: '', role: { vi: 'Quản trị viên', en: 'Administrator' }, initials: '', roles: [] }, // ghi đè sau khi đăng nhập
 
   roles: ['citizen', 'officer', 'admin', 'super'],
   roleMeta: {
@@ -261,63 +267,9 @@ window.ADATA = {
     super:   { labelKey: 'role_super',   tone: 'danger' },
   },
 
-  users: [
-    { id: 'u01', name: 'Nguyễn Thị Minh Hà', phone: '0905 234 671', email: 'minhha.nguyen@gmail.com', role: 'citizen', active: true,  lastLogin: '11/06/2026 08:12' },
-    { id: 'u02', name: 'Trần Văn Khoa',      phone: '0913 882 045', email: 'khoa.tran@gmail.com',     role: 'citizen', active: true,  lastLogin: '10/06/2026 16:40' },
-    { id: 'u03', name: 'Lê Thị Thu Trang',   phone: '0935 400 218', email: 'trang.le@quangngai.gov.vn', role: 'officer', active: true, lastLogin: '11/06/2026 07:05' },
-    { id: 'u04', name: 'Trần Quốc Bảo',      phone: '0918 223 901', email: 'bao.tran@quangngai.gov.vn', role: 'officer', active: true, lastLogin: '11/06/2026 07:31' },
-    { id: 'u05', name: 'Phạm Văn Hùng',      phone: '0905 718 442', email: 'hung.pham@quangngai.gov.vn', role: 'officer', active: true, lastLogin: '10/06/2026 14:22' },
-    { id: 'u06', name: 'Võ Minh Châu',       phone: '0987 530 119', email: 'chau.vo@quangngai.gov.vn', role: 'officer', active: true, lastLogin: '09/06/2026 09:48' },
-    { id: 'u07', name: 'Phạm Quốc Trung',    phone: '0909 112 357', email: 'trung.pham@quangngai.gov.vn', role: 'admin', active: true, lastLogin: '11/06/2026 06:55' },
-    { id: 'u08', name: 'Hồ Thị Kim Oanh',    phone: '0935 902 117', email: 'kimoanh.ho@gmail.com',    role: 'citizen', active: false, lastLogin: '22/04/2026 11:30' },
-    { id: 'u09', name: 'Đặng Hữu Phước',     phone: '0912 664 873', email: 'phuoc.dang@quangngai.gov.vn', role: 'officer', active: true, lastLogin: '11/06/2026 08:02' },
-    { id: 'u10', name: 'Lương Thành Đạt',    phone: '0938 271 506', email: 'dat.luong@quangngai.gov.vn', role: 'super', active: true, lastLogin: '10/06/2026 21:17' },
-  ],
-
-  officerProfiles: [
-    { id: 'of1', name: 'Trần Quốc Bảo',    dept: 'Tư pháp – Hộ tịch',        area: 'Cẩm Thành, Trần Hưng Đạo', position: 'Chuyên viên', workload: 3 },
-    { id: 'of2', name: 'Lê Thị Thu Trang', dept: 'Bộ phận Một cửa',          area: 'Toàn thành phố',           position: 'Chuyên viên chính', workload: 4 },
-    { id: 'of3', name: 'Phạm Văn Hùng',    dept: 'Quản lý đô thị',           area: 'Quảng Phú, Nghĩa Chánh',   position: 'Phó phòng', workload: 3 },
-    { id: 'of4', name: 'Võ Minh Châu',     dept: 'Tài nguyên – Môi trường',  area: 'Trương Quang Trọng',       position: 'Chuyên viên', workload: 2 },
-    { id: 'of5', name: 'Đặng Hữu Phước',   dept: 'Công an TP',               area: 'Nghĩa Lộ, Chánh Lộ',       position: 'Đội trưởng', workload: 2 },
-  ],
   departments: ['Bộ phận Một cửa', 'Tư pháp – Hộ tịch', 'Quản lý đô thị', 'Tài nguyên – Môi trường', 'Công an TP', 'Văn phòng UBND'],
   positions: ['Chuyên viên', 'Chuyên viên chính', 'Phó phòng', 'Trưởng phòng', 'Đội trưởng'],
 
-  adminUnits: [
-    { code: '51',    level: 'province', name: 'Tỉnh Quảng Ngãi', parent: '—' },
-    { code: '51-01', level: 'district', name: 'TP. Quảng Ngãi',  parent: 'Tỉnh Quảng Ngãi' },
-    { code: '51-02', level: 'district', name: 'TX. Đức Phổ',     parent: 'Tỉnh Quảng Ngãi' },
-    { code: '51-01-01', level: 'ward', name: 'P. Cẩm Thành',           parent: 'TP. Quảng Ngãi' },
-    { code: '51-01-02', level: 'ward', name: 'P. Trần Hưng Đạo',       parent: 'TP. Quảng Ngãi' },
-    { code: '51-01-03', level: 'ward', name: 'P. Nghĩa Lộ',            parent: 'TP. Quảng Ngãi' },
-    { code: '51-01-04', level: 'ward', name: 'P. Chánh Lộ',            parent: 'TP. Quảng Ngãi' },
-    { code: '51-01-05', level: 'ward', name: 'P. Trương Quang Trọng',  parent: 'TP. Quảng Ngãi' },
-    { code: '51-01-06', level: 'ward', name: 'P. Quảng Phú',           parent: 'TP. Quảng Ngãi' },
-    { code: '51-01-07', level: 'ward', name: 'P. Nghĩa Chánh',         parent: 'TP. Quảng Ngãi' },
-  ],
-
-  sentNotifications: [
-    { id: 'sn1', type: 'broadcast', at: '09/06/2026 08:00', title: 'Từ 15/6: tiếp nhận cấp đổi CCCD sáng thứ Bảy', recipients: '48.230' },
-    { id: 'sn2', type: 'emergency', at: '26/05/2026 14:35', title: 'Cảnh báo tin nhắn giả mạo Cổng DVC yêu cầu OTP', recipients: '52.114' },
-    { id: 'sn3', type: 'push',      at: '14/05/2026 09:35', title: 'Hồ sơ QNG-2026-03977 cần bổ sung giấy tờ', recipients: '1' },
-    { id: 'sn4', type: 'broadcast', at: '02/05/2026 07:30', title: 'Lịch tiếp công dân tháng 5/2026 của lãnh đạo UBND TP', recipients: '47.886' },
-  ],
-
-  auditLogs: [
-    { at: '11/06/2026 08:31', user: 'Phạm Quốc Trung', action: 'update', entity: 'service_points',  detail: 'Cập nhật giờ làm việc — Trung tâm PVHCC tỉnh', ip: '10.84.2.15' },
-    { at: '11/06/2026 08:12', user: 'Nguyễn Thị Minh Hà', action: 'login', entity: 'users',         detail: 'Đăng nhập qua VNeID', ip: '113.185.40.22' },
-    { at: '11/06/2026 07:31', user: 'Trần Quốc Bảo', action: 'status', entity: 'service_requests',  detail: 'QNG-2026-04812: Đã tiếp nhận → Đang xử lý', ip: '10.84.2.31' },
-    { at: '10/06/2026 21:17', user: 'Lương Thành Đạt', action: 'role', entity: 'user_roles',        detail: 'Gán vai trò Quản trị viên cho trung.pham@…', ip: '10.84.1.4' },
-    { at: '10/06/2026 16:55', user: 'Phạm Quốc Trung', action: 'create', entity: 'notifications',   detail: 'Broadcast: Lịch cắt điện khu vực Quảng Phú 12/6', ip: '10.84.2.15' },
-    { at: '10/06/2026 14:22', user: 'Phạm Văn Hùng', action: 'status', entity: 'feedback_reports',  detail: 'PA-2026-0140: Đã phân công → Đang xử lý', ip: '10.84.2.40' },
-    { at: '10/06/2026 09:05', user: 'Phạm Quốc Trung', action: 'create', entity: 'public_services', detail: 'Thêm thủ tục: Xác nhận tốt nghiệp tạm thời', ip: '10.84.2.15' },
-    { at: '09/06/2026 15:48', user: 'Lê Thị Thu Trang', action: 'update', entity: 'service_requests', detail: 'QNG-2026-04907: thêm ghi chú nội bộ', ip: '10.84.2.28' },
-    { at: '09/06/2026 10:30', user: 'Phạm Quốc Trung', action: 'delete', entity: 'service_categories', detail: 'Xóa lĩnh vực trùng lặp: "Hộ tịch (cũ)"', ip: '10.84.2.15' },
-    { at: '08/06/2026 17:02', user: 'Lương Thành Đạt', action: 'update', entity: 'wards',           detail: 'Đổi tên P. Nghĩa Chánh (chuẩn hóa mã 51-01-07)', ip: '10.84.1.4' },
-    { at: '08/06/2026 08:44', user: 'Hồ Thị Kim Oanh', action: 'login', entity: 'users',            detail: 'Đăng nhập thất bại (tài khoản vô hiệu)', ip: '171.224.18.90' },
-    { at: '07/06/2026 13:20', user: 'Đặng Hữu Phước', action: 'status', entity: 'feedback_reports', detail: 'PA-2026-0151: Đã tiếp nhận → Đã phân công', ip: '10.84.3.7' },
-  ],
 };
 
 window.ROLE_META = window.ADATA.roleMeta;

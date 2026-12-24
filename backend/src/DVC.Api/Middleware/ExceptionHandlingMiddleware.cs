@@ -50,6 +50,7 @@ public sealed class ExceptionHandlingMiddleware
     private static (int Status, string Title, string Detail) Map(Exception ex) => ex switch
     {
         FvValidationException => (StatusCodes.Status400BadRequest, "Validation failed", "One or more validation errors occurred."),
+        UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized", ex.Message),
         NotFoundException => (StatusCodes.Status404NotFound, "Not found", ex.Message),
         ConflictException => (StatusCodes.Status409Conflict, "Conflict", ex.Message),
         InvalidStatusTransitionException => (StatusCodes.Status409Conflict, "Invalid status transition", ex.Message),

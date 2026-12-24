@@ -24,6 +24,16 @@ The user/auth module is built on the **DainnUser** NuGet library (`DainnUser.Cor
 - .NET 8 SDK
 - Docker (for PostgreSQL + a dev SMTP sink)
 
+## Run everything in Docker
+
+```bash
+docker compose --profile full up -d --build   # postgres, mailpit, api, web
+```
+
+Web: http://localhost:8765/Home.html · API: http://localhost:5134. Without `--profile full` only PostgreSQL and Mailpit start. If a port is taken, set `FRONTEND_PORT`, `POSTGRES_PORT`, `SMTP_PORT` or `MAILPIT_PORT` in `backend/.env` (gitignored). CORS follows `FRONTEND_PORT`. The frontend calls the API on port 5134.
+
+The compose file uses development secrets and is not meant for deployment.
+
 ## Run locally
 
 ```bash
@@ -44,27 +54,27 @@ Swagger: http://localhost:5134/swagger · Mailpit UI: http://localhost:8025
 
 Config lives in `src/DVC.Api/appsettings.Development.json` (`ConnectionStrings:Default`, the `DainnUser:` section, `Geo:`). For non-Development environments you must supply the same keys.
 
-### Bootstrap an admin
+### Admin accounts
 
-Register a user, then grant the `super` role (no admin exists yet to do it via the API):
+An `admin` account is seeded at startup: `admin@dvc.local` / `Admin@123456` (override with `Seed:Admin:Email`, `Seed:Admin:Username`, `Seed:Admin:Password`).
+
+The audit log needs the `super` role, and only a `super` can grant it, so the first one is set in the database:
 
 ```bash
-curl -X POST http://localhost:5134/api/auth/register -H 'Content-Type: application/json' \
-  -d '{"email":"admin@dvc.local","username":"admin","password":"P@ssw0rd123!"}'
-
 docker exec dvc-postgres psql -U dvc -d dvc -c \
  "INSERT INTO \"UserRoles\" (\"UserId\",\"RoleId\",\"AssignedAt\") \
   SELECT u.\"Id\", r.\"Id\", now() FROM \"Users\" u, \"Roles\" r \
   WHERE u.\"Email\"='admin@dvc.local' AND r.\"Name\"='super';"
 ```
 
-Then `POST /api/auth/login` and use the returned `accessToken` as a bearer token. Thereafter assign roles via `POST /api/admin/users/{id}/roles`.
+Sign in again afterwards so the new role is in the token. Other roles can be assigned in the admin portal or via `POST /api/admin/users/{id}/roles`.
 
 ## API surface
 
 | Area | Routes |
 |------|--------|
-| Auth | `POST /api/auth/{register,login,refresh,logout}`, `GET /api/auth/me` |
+| Auth | `POST /api/auth/{register,login,refresh,logout}`, `GET /api/auth/me`, `GET|PUT /api/auth/profile` |
+| Uploads | `POST /api/uploads` (signed-in users) |
 | Geo (public) | `GET /api/provinces`, `GET /api/provinces/{code}/wards` |
 | Catalog (public read / admin write) | `GET /api/service-categories`, `GET /api/public-services[/{id}]`, `POST|PUT|DELETE /api/admin/...` |
 | Service points | `GET /api/service-points[/{id}]`, admin CRUD + `/images`, `GET|POST /api/service-points/{id}/ratings` |

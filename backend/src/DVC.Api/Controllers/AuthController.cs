@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using DVC.Application.Abstractions.Identity;
+using DVC.Application.Features.Users;
+using DVC.Domain.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,9 +13,15 @@ public sealed class AuthController : ControllerBase
 {
     private readonly IIdentityService _identity;
 
-    public AuthController(IIdentityService identity) => _identity = identity;
+    private readonly ManageUsersService _users;
 
-    public sealed record RegisterRequest(string Email, string Username, string Password);
+    public AuthController(IIdentityService identity, ManageUsersService users)
+    {
+        _identity = identity;
+        _users = users;
+    }
+
+    public sealed record RegisterRequest(string Email, string? Username, string Password, string? FullName = null, string? Phone = null);
     public sealed record LoginRequest(string Email, string Password);
     public sealed record RefreshRequest(string RefreshToken);
 
@@ -21,9 +29,21 @@ public sealed class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> Register([FromBody] RegisterRequest req, CancellationToken ct)
     {
-        var userId = await _identity.RegisterAsync(req.Email, req.Username, req.Password, ct);
-        return Ok(new { userId });
+        var user = await _users.CreateAsync(new CreateUserDto(
+            req.Email, string.IsNullOrWhiteSpace(req.Username) ? req.Email : req.Username, req.Password,
+            req.FullName, req.Phone, Address: null, Role: Roles.Citizen), ct);
+        return Ok(new { userId = user.Id });
     }
+
+    [HttpGet("profile")]
+    [Authorize]
+    public async Task<IActionResult> Profile([FromServices] ICurrentUser current, CancellationToken ct)
+        => Ok(await _users.GetAsync(current.RequireUserId(), ct));
+
+    [HttpPut("profile")]
+    [Authorize]
+    public async Task<IActionResult> UpdateProfile([FromServices] ICurrentUser current, [FromBody] UpdateUserProfileDto dto, CancellationToken ct)
+        => Ok(await _users.UpdateProfileAsync(current.RequireUserId(), dto, ct));
 
     [HttpPost("login")]
     [AllowAnonymous]

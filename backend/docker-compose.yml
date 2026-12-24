@@ -1,3 +1,5 @@
+name: dvc
+
 services:
   postgres:
     image: postgres:16
@@ -7,7 +9,7 @@ services:
       POSTGRES_PASSWORD: dvc_dev_pw
       POSTGRES_DB: dvc
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,8 +23,8 @@ services:
     image: axllent/mailpit
     container_name: dvc-mailpit
     ports:
-      - "1025:1025"   # SMTP
-      - "8025:8025"   # Web UI
+      - "${SMTP_PORT:-1025}:1025"   # SMTP
+      - "${MAILPIT_PORT:-8025}:8025"   # Web UI
     restart: unless-stopped
 
   api:
@@ -50,8 +52,12 @@ services:
       DainnUser__Storage__Provider: Local
       Geo__ApiBaseUrl: "https://provinces.open-api.vn/api/v2/"
       Geo__AutoSeed: "true"
+      Uploads__Path: /app/uploads
+      Cors__Origins: "http://localhost:${FRONTEND_PORT:-8765},http://127.0.0.1:${FRONTEND_PORT:-8765}"
     ports:
-      - "5134:8080"
+      - "${API_PORT:-5134}:8080"
+    volumes:
+      - uploads_data:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,5 +67,18 @@ services:
     profiles:
       - full
 
+  web:
+    build:
+      context: ../frontend
+    container_name: dvc-web
+    ports:
+      - "${FRONTEND_PORT:-8765}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    profiles:
+      - full
+
 volumes:
   postgres_data:
+  uploads_data:

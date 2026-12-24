@@ -14,10 +14,10 @@ public sealed class FakeUserAdminService : IUserAdminService
         return Task.CompletedTask;
     }
 
-    public Task<PagedResult<AdminUserDto>> GetUsersAsync(int page, int pageSize, string? search, CancellationToken ct = default) =>
+    public Task<PagedResult<AdminUserDto>> GetUsersAsync(int page, int pageSize, string? search, CancellationToken ct = default, UserListFilter? filter = null) =>
         throw new NotImplementedException();
     public Task<AdminUserDto> GetUserAsync(Guid userId, CancellationToken ct = default) =>
-        throw new NotImplementedException();
+        Task.FromResult(new AdminUserDto(userId, "user@dvc.local", "user", "Active", false, null, Array.Empty<string>()));
     public Task RemoveRoleAsync(Guid userId, string roleCode, CancellationToken ct = default) =>
         throw new NotImplementedException();
     public Task LockAsync(Guid userId, CancellationToken ct = default) => throw new NotImplementedException();

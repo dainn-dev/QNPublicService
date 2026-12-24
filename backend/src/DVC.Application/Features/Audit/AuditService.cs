@@ -9,7 +9,7 @@ namespace DVC.Application.Features.Audit;
 
 public sealed record AuditLogDto(
     Guid Id, Guid? ActorUserId, string Action, string EntityType, Guid? EntityId,
-    string? OldValue, string? NewValue, string? IpAddress, DateTime CreatedAt);
+    string? OldValue, string? NewValue, string? IpAddress, DateTime CreatedAt, string? ActorName = null);
 
 /// <summary>Filter + paging inputs for the admin audit-log screen. Page/PageSize are ignored by export.</summary>
 public sealed record AuditLogQuery(
@@ -28,7 +28,7 @@ public sealed class AuditService
     private const int MaxExportRows = 50_000;
 
     private static readonly Expression<Func<AuditLog, AuditLogDto>> ToDto =
-        a => new AuditLogDto(a.Id, a.ActorUserId, a.Action, a.EntityType, a.EntityId, a.OldValue, a.NewValue, a.IpAddress, a.CreatedAt);
+        a => new AuditLogDto(a.Id, a.ActorUserId, a.Action, a.EntityType, a.EntityId, a.OldValue, a.NewValue, a.IpAddress, a.CreatedAt, null);
 
     private readonly IAppDbContext _db;
 
@@ -49,7 +49,14 @@ public sealed class AuditService
             .Select(ToDto)
             .ToListAsync(ct);
 
-        return new PagedResult<AuditLogDto>(items, page, pageSize, total);
+        var names = await new PersonNameResolver(_db).LoadAsync(items.Select(i => i.ActorUserId ?? Guid.Empty), ct);
+        var named = items.Select(i =>
+        {
+            var name = i.ActorUserId is { } actor ? names.Name(actor) : null;
+            return name is null or PersonNameResolver.UnknownName ? i : i with { ActorName = name };
+        }).ToList();
+
+        return new PagedResult<AuditLogDto>(named, page, pageSize, total);
     }
 
     /// <summary>Renders the filtered logs (newest first, capped) as a UTF-8 CSV with a BOM for Excel.</summary>

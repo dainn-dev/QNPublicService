@@ -31,6 +31,7 @@ public sealed class RequestService
             ?? throw NotFoundException.For("Public service", dto.PublicServiceId);
         if (dto.ServicePointId is { } sp && !await _db.ServicePoints.AnyAsync(p => p.Id == sp, ct))
             throw NotFoundException.For("Service point", sp);
+        if (dto.Note?.Length > 4000) Validate.Fail("note", "note must be at most 4000 characters.");
 
         var now = DateTime.UtcNow;
         var request = new ServiceRequest
@@ -76,7 +77,9 @@ public sealed class RequestService
             throw new ForbiddenException("You can only access your own request.");
 
         var names = await ResolveNamesAsync(new[] { request }, ct);
-        return ToDto(request, includeInternal: isOfficer, names);
+        var score = await _db.ServiceRequestRatings.Where(r => r.ServiceRequestId == id)
+            .Select(r => (int?)r.Score).FirstOrDefaultAsync(ct);
+        return ToDto(request, includeInternal: isOfficer, names) with { RatingScore = score };
     }
 
     public async Task<RequestDocumentDto> AddDocumentAsync(Guid id, AddRequestDocumentDto dto, CancellationToken ct = default)
@@ -84,6 +87,7 @@ public sealed class RequestService
         var request = await _db.ServiceRequests.FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw NotFoundException.For("Service request", id);
         EnsureOwnerOrOfficer(request.CitizenId);
+        Validate.WebUrl(dto.Url, "url");
 
         var doc = new ServiceRequestDocument
         {
@@ -97,7 +101,7 @@ public sealed class RequestService
         {
             TransitionTo(request, ServiceRequestStatus.Processing, "Công dân đã bổ sung hồ sơ");
             if (request.AssignedOfficerId is { } officer)
-                await _notifications.NotifyAsync(officer, NotificationType.Request, "Hồ sơ được bổ sung",
+                await _notifications.NotifyAsync(await _db.OfficerUserIdAsync(officer, ct), NotificationType.Request, "Hồ sơ được bổ sung",
                     $"Hồ sơ {request.Code} đã được bổ sung.", nameof(ServiceRequest), request.Id, ct: ct);
         }
 
@@ -128,13 +132,15 @@ public sealed class RequestService
         // Citizens cannot post internal notes.
         var isInternal = dto.IsInternal && isOfficer;
 
+        Validate.Text(dto.Content, "content", 4000);
         var comment = new ServiceRequestComment { ServiceRequestId = id, AuthorId = authorId, Content = dto.Content, IsInternal = isInternal };
         _db.ServiceRequestComments.Add(comment);
 
         // Notify the other party of a visible comment.
         if (!isInternal)
         {
-            var target = isOfficer ? request.CitizenId : request.AssignedOfficerId;
+            var target = isOfficer ? request.CitizenId
+                : request.AssignedOfficerId is { } assigned ? await _db.OfficerUserIdAsync(assigned, ct) : (Guid?)null;
             if (target is { } t && t != authorId)
                 await _notifications.NotifyAsync(t, NotificationType.Request, "Hồ sơ có phản hồi mới",
                     $"Hồ sơ {request.Code} có bình luận mới.", nameof(ServiceRequest), request.Id, ct: ct);
@@ -148,7 +154,7 @@ public sealed class RequestService
     // ----- Officer -----
     public async Task<PagedResult<ServiceRequestDto>> ListForOfficerAsync(
         ServiceRequestStatus? status, Guid? assignedOfficerId, Guid? publicServiceId, Guid? servicePointId,
-        int page = 1, int pageSize = 20, CancellationToken ct = default)
+        int page = 1, int pageSize = 20, CancellationToken ct = default, string? search = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
@@ -158,6 +164,12 @@ public sealed class RequestService
                 && (assignedOfficerId == null || r.AssignedOfficerId == assignedOfficerId)
                 && (publicServiceId == null || r.PublicServiceId == publicServiceId)
                 && (servicePointId == null || r.ServicePointId == servicePointId));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(r => r.Code.ToLower().Contains(term)
+                || _db.UserProfiles.Any(p => p.UserId == r.CitizenId && p.FullName != null && p.FullName.ToLower().Contains(term)));
+        }
 
         var total = await query.CountAsync(ct);
         var rows = await query
@@ -173,11 +185,12 @@ public sealed class RequestService
     {
         var request = await LoadDetailQuery().FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw NotFoundException.For("Service request", id);
+        await _db.EnsureOfficerExistsAsync(dto.OfficerId, ct);
         request.AssignedOfficerId = dto.OfficerId;
         if (request.Status == ServiceRequestStatus.Submitted)
             TransitionTo(request, ServiceRequestStatus.Received, "Tiếp nhận và phân công");
 
-        await _notifications.NotifyAsync(dto.OfficerId, NotificationType.Request, "Hồ sơ được phân công",
+        await _notifications.NotifyAsync(await _db.OfficerUserIdAsync(dto.OfficerId, ct), NotificationType.Request, "Hồ sơ được phân công",
             $"Bạn được phân công xử lý hồ sơ {request.Code}.", nameof(ServiceRequest), request.Id, ct: ct);
         await _db.SaveChangesAsync(ct);
         return await GetByIdAsync(id, includeInternal: true, ct);
@@ -190,7 +203,7 @@ public sealed class RequestService
         TransitionTo(request, dto.Status, dto.Note);
 
         await _notifications.NotifyAsync(request.CitizenId, NotificationType.Request, "Cập nhật hồ sơ",
-            $"Hồ sơ {request.Code} chuyển sang trạng thái {dto.Status}.", nameof(ServiceRequest), request.Id, ct: ct);
+            $"Hồ sơ {request.Code} chuyển sang trạng thái {StatusLabels.Of(dto.Status)}.", nameof(ServiceRequest), request.Id, ct: ct);
         await _db.SaveChangesAsync(ct);
         return await GetByIdAsync(id, includeInternal: true, ct);
     }

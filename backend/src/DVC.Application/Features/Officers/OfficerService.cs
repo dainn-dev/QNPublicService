@@ -31,7 +31,7 @@ public sealed class OfficerService
             .OrderBy(o => o.FullName)
             .Select(o => new OfficerProfileDto(
                 o.Id, o.UserId, o.FullName, o.Department, o.Position, o.ServicePointId, o.PhoneNumber, o.IsActive, o.Area,
-                _db.ServiceRequests.Count(r => r.AssignedOfficerId == o.UserId && OpenStatuses.Contains(r.Status))))
+                _db.ServiceRequests.Count(r => r.AssignedOfficerId == o.Id && OpenStatuses.Contains(r.Status))))
             .ToListAsync(ct);
 
     /// <summary>Active officers only, with no contact details — safe for the officer role.</summary>
@@ -51,6 +51,10 @@ public sealed class OfficerService
 
     public async Task<OfficerProfileDto> CreateAsync(CreateOfficerProfileDto dto, CancellationToken ct = default)
     {
+        ValidateProfile(dto.FullName, dto.Department, dto.Position, dto.PhoneNumber, dto.Area);
+        // 404 for an unknown account, before an orphan profile row is created.
+        await _userAdmin.GetUserAsync(dto.UserId, ct);
+
         if (await _db.OfficerProfiles.AnyAsync(o => o.UserId == dto.UserId, ct))
             throw new ConflictException("This user already has an officer profile.");
 
@@ -76,6 +80,7 @@ public sealed class OfficerService
     {
         var entity = await _db.OfficerProfiles.FirstOrDefaultAsync(o => o.Id == id, ct)
             ?? throw NotFoundException.For("Officer profile", id);
+        ValidateProfile(dto.FullName, dto.Department, dto.Position, dto.PhoneNumber, dto.Area);
         entity.FullName = dto.FullName;
         entity.Department = dto.Department;
         entity.Position = dto.Position;
@@ -85,6 +90,16 @@ public sealed class OfficerService
         entity.Area = dto.Area;
         await _db.SaveChangesAsync(ct);
         return await ToDtoAsync(entity, ct);
+    }
+
+    /// <summary>Lengths mirror the column limits (department also has to fit a notification campaign).</summary>
+    private static void ValidateProfile(string? fullName, string? department, string? position, string? phone, string? area)
+    {
+        Validate.Text(fullName, "fullName", 255);
+        Validate.MaxLength(department, "department", 150);
+        Validate.MaxLength(position, "position", 255);
+        Validate.MaxLength(phone, "phoneNumber", 30);
+        Validate.MaxLength(area, "area", 1000);
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
@@ -98,7 +113,7 @@ public sealed class OfficerService
     private async Task<OfficerProfileDto> ToDtoAsync(OfficerProfile o, CancellationToken ct)
     {
         var workload = await _db.ServiceRequests
-            .CountAsync(r => r.AssignedOfficerId == o.UserId && OpenStatuses.Contains(r.Status), ct);
+            .CountAsync(r => r.AssignedOfficerId == o.Id && OpenStatuses.Contains(r.Status), ct);
         return new(o.Id, o.UserId, o.FullName, o.Department, o.Position, o.ServicePointId, o.PhoneNumber, o.IsActive, o.Area, workload);
     }
 }

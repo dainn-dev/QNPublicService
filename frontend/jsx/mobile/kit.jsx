@@ -143,7 +143,7 @@ function MMap({ height = 200, points = [], center = [15.121, 108.794], zoom = 14
   React.useEffect(() => {
     if (!ref.current || mapRef.current) return;
     const map = L.map(ref.current, { scrollWheelZoom: false, zoomControl: false }).setView(center, zoom);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '&copy; OSM &copy; CARTO', subdomains: 'abcd', maxZoom: 19 }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }).addTo(map);
     points.forEach((p) => {
       const icon = L.divIcon({ className: '', html: `<div style="width:28px;height:28px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:${p.open === false ? '#A8A29E' : 'var(--primary)'};border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);"></div>`, iconSize: [28, 28], iconAnchor: [14, 25] });
       L.marker([p.lat, p.lng], { icon }).addTo(map);

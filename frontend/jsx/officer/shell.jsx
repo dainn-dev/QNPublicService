@@ -148,9 +148,10 @@ function OfficerNotifBell({ lang, navigate }) {
 }
 
 // ---------- Shell ----------
-function OfficerShell({ lang, setLang, route, navigate, children, onLogout }) {
+function OfficerShell({ lang, setLang, route, navigate, children, onLogout, onSearch }) {
   const t = useT(lang);
   const [navOpen, setNavOpen] = React.useState(false);
+  const [term, setTerm] = React.useState('');
   const me = window.ODATA.me;
   const nav = [
   { route: 'dashboard', icon: 'land', key: 'op_dashboard' },
@@ -210,10 +211,10 @@ function OfficerShell({ lang, setLang, route, navigate, children, onLogout }) {
           style={{ display: 'none', border: '1.5px solid var(--line)', background: '#fff', borderRadius: 'var(--r-sm)', width: 36, height: 36, placeItems: 'center', color: 'var(--ink-2)' }}>
             <Icon name="menu" size={18} />
           </button>
-          <div style={{ position: 'relative', flex: '0 1 420px' }} className="op-search">
+          <form role="search" onSubmit={(e) => { e.preventDefault(); onSearch(term.trim()); }} style={{ position: 'relative', flex: '0 1 420px' }} className="op-search">
             <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-4)', display: 'grid' }}><Icon name="search" size={16} /></span>
-            <input className="input" style={{ paddingLeft: 38, paddingTop: 8, paddingBottom: 8, fontSize: 'var(--fs-14)', background: 'var(--bg-soft)' }} placeholder={t('op_search_ph')} aria-label={t('search')} />
-          </div>
+            <input className="input" style={{ paddingLeft: 38, paddingTop: 8, paddingBottom: 8, fontSize: 'var(--fs-14)', background: 'var(--bg-soft)' }} placeholder={t('op_search_ph')} aria-label={t('search')} value={term} onChange={(e) => setTerm(e.target.value)} />
+          </form>
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
             <button onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')} aria-label="Switch language"
             style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1.5px solid var(--line)', background: '#fff', borderRadius: 'var(--r-full)', padding: '6px 12px', fontWeight: 700, fontSize: 'var(--fs-13)', color: 'var(--ink-2)' }}>

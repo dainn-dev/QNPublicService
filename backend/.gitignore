@@ -12,3 +12,6 @@ obj/
 ## EF / local
 *.db
 appsettings.*.local.json
+
+## Machine-specific docker compose overrides
+.env

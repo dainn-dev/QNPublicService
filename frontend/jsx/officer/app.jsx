@@ -26,6 +26,7 @@ function OfficerApp({ onLogout }) {
   const [path, setPath] = React.useState(opParseHash());
   const [toast, setToast] = React.useState('');
   const toastTimer = React.useRef(null);
+  const [search, setSearch] = React.useState('');
 
   const showToast = (msg) => {
     setToast(msg);
@@ -69,16 +70,22 @@ function OfficerApp({ onLogout }) {
     else location.hash = hash;
   };
 
+  // Mã PA-… → phản ánh; còn lại (mã hồ sơ, tên công dân) → hồ sơ.
+  const runSearch = (term) => {
+    setSearch(term);
+    if (term) navigate(/^pa-/i.test(term) || path.startsWith('feedback') ? 'feedback' : 'requests');
+  };
+
   const seg = path.split('/');
   let screen;
   if (path === 'dashboard') {
     screen = <OfficerDashboard lang={lang} navigate={navigate}/>;
   } else if (path === 'requests') {
-    screen = <OfficerRequests lang={lang} navigate={navigate} showToast={showToast}/>;
+    screen = <OfficerRequests lang={lang} navigate={navigate} showToast={showToast} search={search} clearSearch={() => setSearch('')}/>;
   } else if (seg[0] === 'requests' && seg[1]) {
     screen = <OfficerRequestDetail lang={lang} navigate={navigate} showToast={showToast} requestId={decodeURIComponent(seg.slice(1).join('/'))}/>;
   } else if (path === 'feedback') {
-    screen = <OfficerFeedback lang={lang} navigate={navigate} showToast={showToast}/>;
+    screen = <OfficerFeedback lang={lang} navigate={navigate} showToast={showToast} search={search} clearSearch={() => setSearch('')}/>;
   } else if (seg[0] === 'feedback' && seg[1]) {
     screen = <OfficerFeedbackDetail lang={lang} navigate={navigate} showToast={showToast} feedbackId={decodeURIComponent(seg.slice(1).join('/'))}/>;
   } else {
@@ -87,7 +94,7 @@ function OfficerApp({ onLogout }) {
 
   return (
     <React.Fragment>
-      <OfficerShell lang={lang} setLang={setLang} route={path} navigate={navigate} onLogout={onLogout}>
+      <OfficerShell lang={lang} setLang={setLang} route={path} navigate={navigate} onLogout={onLogout} onSearch={runSearch}>
         <div key={path} className="fade-up">{screen}</div>
       </OfficerShell>
       <Toast message={toast}/>

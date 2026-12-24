@@ -22,9 +22,11 @@
 
   const DEFAULT_BASE = 'http://localhost:5134';
   // Khóa localStorage — 'qng-api-token' trùng với khóa api.js đọc khi đính kèm Bearer.
-  const K_ACCESS = 'qng-api-token';
-  const K_REFRESH = 'qng-api-refresh';
-  const K_USER = 'qng-api-user';
+  // Cổng công dân đặt window.QNG_SESSION để phiên của nó tách khỏi phiên cán bộ/quản trị.
+  const SESSION = window.QNG_SESSION ? '-' + window.QNG_SESSION : '';
+  const K_ACCESS = 'qng-api-token' + SESSION;
+  const K_REFRESH = 'qng-api-refresh' + SESSION;
+  const K_USER = 'qng-api-user' + SESSION;
   const K_OFFICER = 'qng-officer';
 
   // Vai trò được phép vào Cổng cán bộ (officer/admin/super).
@@ -147,11 +149,20 @@
     return refreshPromise;
   }
 
+  // Như rawFetch, nhưng access token hết hạn thì làm mới rồi gọi lại đúng 1 lần.
+  async function sessionFetch(path, opts) {
+    try { return await rawFetch(path, opts); }
+    catch (err) {
+      if (err.status !== 401 || !(await tryRefresh())) throw err;
+      return rawFetch(path, opts);
+    }
+  }
+
   // ---------- /api/auth/me ----------
   async function me(opts) {
     opts = opts || {};
     if (!opts.force) { loadCaches(); if (cachedUser) return cachedUser; }
-    const user = await rawFetch('/api/auth/me', { signal: opts.signal });
+    const user = await sessionFetch('/api/auth/me', { signal: opts.signal });
     cachedUser = user;
     writeStored(K_USER, JSON.stringify(user));
     return user;
@@ -190,7 +201,7 @@
     const myId = user && user.id ? String(user.id).toLowerCase() : null;
     if (!myId) return null;
 
-    const list = (await rawFetch('/api/manage/officers', { signal: opts.signal })) || [];
+    const list = (await sessionFetch('/api/manage/officers', { signal: opts.signal })) || [];
     const match = list.find(function (o) {
       return o && o.userId && String(o.userId).toLowerCase() === myId;
     });

@@ -9,7 +9,7 @@ public class ServiceRequest : BaseEntity, IAuditableEntity
     public Guid PublicServiceId { get; set; }
     public Guid CitizenId { get; set; }              // DainnUser Users.Id
     public Guid? ServicePointId { get; set; }
-    public Guid? AssignedOfficerId { get; set; }     // DainnUser Users.Id
+    public Guid? AssignedOfficerId { get; set; }     // OfficerProfile.Id
 
     public ServiceRequestStatus Status { get; set; } = ServiceRequestStatus.Submitted;
     public string? Note { get; set; }

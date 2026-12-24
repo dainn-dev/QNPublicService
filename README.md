@@ -38,7 +38,7 @@
 - Quản lý danh mục dịch vụ công (thêm, sửa, xóa, phân cấp danh mục)
 - Quản lý điểm tiếp nhận (thông tin, hình ảnh, dịch vụ cung cấp)
 - Quản lý tài khoản người dùng và phân quyền (công dân / cán bộ / admin)
-- Xem nhật ký hệ thống (audit log) theo dõi mọi thao tác thay đổi dữ liệu
+- Xem nhật ký hệ thống (audit log) theo dõi mọi thao tác thay đổi dữ liệu (chỉ vai trò `super`)
 - Seed dữ liệu đơn vị hành chính (tỉnh/phường) từ API quốc gia
 
 ---
@@ -78,10 +78,30 @@ DVC/
 
 ## Chạy dự án
 
-### Yêu cầu
-- .NET 8 SDK
-- Node.js + pnpm (hoặc npm)
-- Docker
+### Cách nhanh: chạy tất cả bằng Docker
+
+Chỉ cần Docker. Lần đầu API tải danh mục tỉnh/phường nên cần có Internet.
+
+```bash
+cd backend
+docker compose --profile full up -d --build
+```
+
+| Giao diện | URL mặc định |
+|---|---|
+| Công dân | http://localhost:8765/Home.html |
+| Cán bộ | http://localhost:8765/Manage.html |
+| Quản trị | http://localhost:8765/Administator.html |
+| API / Swagger | http://localhost:5134/swagger |
+| Mailpit (hộp thư thử) | http://localhost:8025 |
+
+Tài khoản quản trị tạo sẵn (chỉ dùng khi phát triển): `admin@dvc.local` / `Admin@123456`. Công dân tự đăng ký; tài khoản cán bộ do quản trị viên tạo.
+
+Nếu trùng cổng, tạo `backend/.env` và đặt lại các biến cần đổi: `FRONTEND_PORT`, `POSTGRES_PORT`, `SMTP_PORT`, `MAILPIT_PORT`. Giữ API ở cổng 5134 vì frontend gọi cổng này.
+
+### Chạy từng phần để phát triển
+
+Yêu cầu: .NET 8 SDK, Node.js + pnpm (hoặc npm), Docker.
 
 ### 1. Khởi động hạ tầng (PostgreSQL + Mailpit)
 

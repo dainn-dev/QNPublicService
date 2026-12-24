@@ -24,7 +24,9 @@ public sealed class ServicePointsService
                 && (provinceCode == null || p.ProvinceCode == provinceCode))
             .OrderBy(p => p.Name)
             .ToListAsync(ct);
-        return rows.Select(ToDto).ToList();
+        var ids = rows.Select(r => r.Id).ToList();
+        var ratings = await RatingsForAsync(ids, ct);
+        return rows.Select(r => WithRating(ToDto(r), ratings)).ToList();
     }
 
     public async Task<ServicePointDto> GetAsync(Guid id, CancellationToken ct = default)
@@ -34,11 +36,13 @@ public sealed class ServicePointsService
             .Include(p => p.Images)
             .FirstOrDefaultAsync(p => p.Id == id, ct)
             ?? throw NotFoundException.For("Service point", id);
-        return ToDto(p);
+        return WithRating(ToDto(p), await RatingsForAsync(new[] { p.Id }, ct));
     }
 
     public async Task<ServicePointDto> CreateAsync(CreateServicePointDto dto, CancellationToken ct = default)
     {
+        Validate.Text(dto.Code, "code", 50);
+        ValidatePoint(dto.Name, dto.NameEn, dto.Address, dto.Phone, dto.Email, dto.Website);
         if (await _db.ServicePoints.AnyAsync(p => p.Code == dto.Code, ct))
             throw new ConflictException($"Service point code '{dto.Code}' already exists.");
 
@@ -68,6 +72,7 @@ public sealed class ServicePointsService
     {
         var entity = await _db.ServicePoints.Include(p => p.Services).FirstOrDefaultAsync(p => p.Id == id, ct)
             ?? throw NotFoundException.For("Service point", id);
+        ValidatePoint(dto.Name, dto.NameEn, dto.Address, dto.Phone, dto.Email, dto.Website);
 
         entity.Name = dto.Name;
         entity.NameEn = dto.NameEn;
@@ -108,6 +113,16 @@ public sealed class ServicePointsService
         return new ServicePointImageDto(img.Id, img.Url, img.Caption, img.DisplayOrder);
     }
 
+    private static void ValidatePoint(string? name, string? nameEn, string? address, string? phone, string? email, string? website)
+    {
+        Validate.Text(name, "name", 255);
+        Validate.Text(address, "address", 500);
+        Validate.MaxLength(nameEn, "nameEn", 255);
+        Validate.MaxLength(phone, "phone", 30);
+        Validate.MaxLength(email, "email", 255);
+        Validate.MaxLength(website, "website", 255);
+    }
+
     private async Task SyncServicesAsync(ServicePoint point, IReadOnlyList<Guid>? serviceIds, CancellationToken ct)
     {
         serviceIds ??= Array.Empty<Guid>();
@@ -123,6 +138,19 @@ public sealed class ServicePointsService
         foreach (var sid in distinct)
             point.Services.Add(new ServicePointService { ServicePointId = point.Id, PublicServiceId = sid });
     }
+
+    private async Task<Dictionary<Guid, (double Average, int Count)>> RatingsForAsync(IReadOnlyList<Guid> pointIds, CancellationToken ct)
+    {
+        var rows = await _db.ServicePointRatings
+            .Where(r => pointIds.Contains(r.ServicePointId))
+            .GroupBy(r => r.ServicePointId)
+            .Select(g => new { g.Key, Average = g.Average(r => (double)r.Score), Count = g.Count() })
+            .ToListAsync(ct);
+        return rows.ToDictionary(r => r.Key, r => (Math.Round(r.Average, 1), r.Count));
+    }
+
+    private static ServicePointDto WithRating(ServicePointDto dto, IReadOnlyDictionary<Guid, (double Average, int Count)> ratings) =>
+        ratings.TryGetValue(dto.Id, out var r) ? dto with { Rating = r.Average, RatingCount = r.Count } : dto;
 
     private static ServicePointDto ToDto(ServicePoint p) => new(
         p.Id, p.Code, p.Name, p.NameEn, p.Type, p.Address, p.ProvinceCode, p.WardCode, p.Latitude, p.Longitude,

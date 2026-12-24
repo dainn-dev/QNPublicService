@@ -27,7 +27,7 @@ public class FeedbackReport : BaseEntity, IAuditableEntity
 
     public FeedbackStatus Status { get; set; } = FeedbackStatus.Submitted;
     public FeedbackPriority Priority { get; set; } = FeedbackPriority.Normal;
-    public Guid? AssignedOfficerId { get; set; }     // DainnUser Users.Id
+    public Guid? AssignedOfficerId { get; set; }     // OfficerProfile.Id
 
     public DateTime SubmittedAt { get; set; }
     public DateTime? DueAt { get; set; }

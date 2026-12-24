@@ -16,9 +16,12 @@ frontend/
 ├── Manage.html         # Giao diện cán bộ / nhân viên
 ├── Administator.html   # Trang quản trị (admin)
 ├── js/
-│   ├── data.js         # Mock data — công dân
-│   ├── officer-data.js # Mock data — cán bộ
-│   ├── admin-data.js   # Mock data — admin
+│   ├── api.js          # Gọi REST API, dùng chung cả ba cổng
+│   ├── auth-api.js     # Đăng nhập, token, tự làm mới phiên
+│   ├── citizen-api.js  # API riêng của cổng công dân
+│   ├── data.js         # Nhãn trạng thái và thông báo tĩnh (công dân)
+│   ├── officer-data.js # Chuỗi hiển thị, nhãn (cán bộ)
+│   ├── admin-data.js   # Chuỗi hiển thị, nhãn (admin)
 │   └── i18n.js         # Chuỗi ngôn ngữ tiếng Việt
 ├── jsx/
 │   ├── app.jsx             # Root app (công dân)
@@ -71,10 +74,14 @@ Mở trình duyệt tại:
 
 ## Backend API
 
-Hiện tại frontend dùng **mock data** (`js/data.js`, `js/officer-data.js`, `js/admin-data.js`).  
-Backend REST API chạy tại `http://localhost:5134` — xem `backend/README.md` để khởi động.
+Cả ba cổng dùng dữ liệu thật từ REST API tại `http://localhost:5134`, nên phải chạy backend trước (xem `backend/README.md`). Đổi địa chỉ API bằng `window.API_BASE_URL` hoặc khóa `qng-api-base` trong localStorage.
 
-Để kết nối frontend với backend, thay thế các lời gọi mock data trong từng `jsx/` file bằng `fetch()` tới `http://localhost:5134/api/...`.
+Các phần chưa có dịch vụ thật:
+
+- Thanh toán lệ phí chỉ là mô phỏng, không kiểm tra giao dịch.
+- Đăng nhập VNeID và Google hiển thị nhưng bị khóa.
+- Mục tin tức/thông báo ở trang chủ là nội dung tĩnh trong `js/data.js`.
+- `jsx/mobile/` là bản mẫu, không được nạp.
 
 ## Cài dependencies
 

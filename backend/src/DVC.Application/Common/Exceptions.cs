@@ -24,3 +24,9 @@ public sealed class ForbiddenException : Exception
 {
     public ForbiddenException(string message) : base(message) { }
 }
+
+/// <summary>Credentials or refresh token rejected → 401.</summary>
+public sealed class UnauthorizedException : Exception
+{
+    public UnauthorizedException(string message) : base(message) { }
+}

@@ -18,8 +18,8 @@ public sealed class ManageRequestsController : ControllerBase
     public async Task<IActionResult> List(
         [FromQuery] ServiceRequestStatus? status, [FromQuery] Guid? assignedOfficerId,
         [FromQuery] Guid? publicServiceId, [FromQuery] Guid? servicePointId,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-        => Ok(await _requests.ListForOfficerAsync(status, assignedOfficerId, publicServiceId, servicePointId, page, pageSize, ct));
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null, CancellationToken ct = default)
+        => Ok(await _requests.ListForOfficerAsync(status, assignedOfficerId, publicServiceId, servicePointId, page, pageSize, ct, search));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)

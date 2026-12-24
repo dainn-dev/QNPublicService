@@ -30,7 +30,10 @@ function AdminNotifications({ lang, showToast }) {
 
   // Phường/xã lấy từ geo API để có mã thật (backend broadcast cần wardCode số).
   const wardsQ = useApiData((s) => API.getAllWards({ signal: s }), []);
-  const wards = wardsQ.data || [];
+  const wards = localWards(wardsQ.data);
+  // Phòng ban lấy từ hồ sơ cán bộ thật (backend so khớp đúng chuỗi).
+  const officersQ = useApiData((s) => API.admin.officers.list({ signal: s }), []);
+  const departments = Array.from(new Set((officersQ.data || []).map((o) => o.department).filter(Boolean)));
   React.useEffect(() => {
     if (wards.length && !wardCode) setWardCode(String(wards[0].code));
   }, [wards, wardCode]);
@@ -77,7 +80,7 @@ function AdminNotifications({ lang, showToast }) {
         historyQ.reload();
         showToast(t('n_sent'));
       })
-      .catch(() => showToast(t('dt_save_error')))
+      .catch((err) => showToast(API.errorDetail(err) || t('dt_save_error')))
       .finally(() => setBusy(false));
   };
 
@@ -129,7 +132,7 @@ function AdminNotifications({ lang, showToast }) {
                 {audience === 'officers' &&
               <select className="select" style={{ flex: 1, minWidth: 170 }} value={dept} onChange={(e) => setDept(e.target.value)} aria-label={t('o_department')}>
                     <option value="all">{t('o_department')}: {t('all')}</option>
-                    {window.ADATA.departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                    {departments.map((d) => <option key={d} value={d}>{d}</option>)}
                   </select>
               }
               </div>
@@ -234,13 +237,15 @@ function AdminAudit({ lang, showToast }) {
   const [entityOptions, setEntityOptions] = React.useState([]);
   const [exporting, setExporting] = React.useState(false);
 
+  const canRead = ((window.ADATA.me.roles) || []).map((r) => String(r).toLowerCase()).indexOf('super') !== -1;
+
   // Debounce ô tìm kiếm → đổi truy vấn API và quay về trang 1.
   React.useEffect(() => {
     const h = setTimeout(() => { setDebouncedQ(q.trim()); setPage(1); }, 350);
     return () => clearTimeout(h);
   }, [q]);
 
-  const auditQ = useApiData((s) => API.admin.audit.list({
+  const auditQ = useApiData((s) => !canRead ? Promise.resolve(null) : API.admin.audit.list({
     page: page, pageSize: AUDIT_PAGE_SIZE,
     action: fAction, entityType: fEntity, from: from, to: to, search: debouncedQ,
   }, { signal: s }), [page, fAction, fEntity, from, to, debouncedQ]);
@@ -274,6 +279,14 @@ function AdminAudit({ lang, showToast }) {
       .finally(() => setExporting(false));
   };
 
+  if (!canRead) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <PageTitle title={t('ad_audit')} />
+        <div className="card" style={{ background: '#fff' }}><EmptyState icon="lock" title={t('au_super_only')} /></div>
+      </div>);
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageTitle title={t('ad_audit')} sub={`${total} ${t('results')}`}
@@ -290,7 +303,8 @@ function AdminAudit({ lang, showToast }) {
         </div>
         <select className="select" style={{ width: 'auto', paddingTop: 9, paddingBottom: 9, fontSize: 'var(--fs-14)' }} value={fAction} onChange={onFilter(setFAction)} aria-label={t('au_action')}>
           <option value="all">{t('au_action')}: {t('all')}</option>
-          {Object.keys(window.AUDIT_ACTION_META).map((a) => <option key={a} value={a}>{t(window.AUDIT_ACTION_META[a].labelKey)}</option>)}
+          {/* backend chỉ ghi 3 loại này */}
+          {['create', 'update', 'delete'].map((a) => <option key={a} value={a}>{t(window.AUDIT_ACTION_META[a].labelKey)}</option>)}
         </select>
         <select className="select" style={{ width: 'auto', paddingTop: 9, paddingBottom: 9, fontSize: 'var(--fs-14)' }} value={fEntity} onChange={onFilter(setFEntity)} aria-label={t('au_entity')}>
           <option value="all">{t('au_entity')}: {t('all')}</option>

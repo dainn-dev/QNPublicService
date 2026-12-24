@@ -192,7 +192,7 @@ function AdminUnits({ lang, showToast }) {
       : (isEdit ? API.admin.updateWard(modal.item.code, form) : API.admin.createWard(form));
     return call
       .then(() => { geoQ.reload(); setModal(null); showToast(t('dt_saved')); })
-      .catch(() => { showToast(t('dt_save_error')); });
+      .catch((err) => { showToast(API.errorDetail(err) || t('dt_save_error')); });
   };
 
   const del = () => {
@@ -200,7 +200,7 @@ function AdminUnits({ lang, showToast }) {
     const call = kind === 'province' ? API.admin.deleteProvince(code) : API.admin.deleteWard(code);
     return call
       .then(() => { geoQ.reload(); setDeleting(null); showToast(t('dt_deleted')); })
-      .catch(() => { showToast(t('dt_save_error')); });
+      .catch((err) => { showToast(API.errorDetail(err) || t('dt_save_error')); });
   };
 
   return (
@@ -270,11 +270,9 @@ function AdminCatalogs({ lang, showToast }) {
   const [modal, setModal] = React.useState(null);    // { item|null }
   const [deleting, setDeleting] = React.useState(null);
 
-  // Đọc bằng endpoint công khai (không cần token) để bảng hiển thị được ngay;
-  // mọi thao tác ghi vẫn đi qua API.admin.* (cần token admin). Lưu ý: bản đọc
-  // công khai chỉ trả mục đang hoạt động — mục bị vô hiệu sẽ ẩn sau khi reload.
-  const catsQ = useApiData((s) => API.getCategoriesWithCounts({ signal: s }), []);
-  const fbQ = useApiData((s) => API.getFeedbackCategories({ signal: s }), []);
+  // Đọc bản quản trị để mục đã vô hiệu vẫn hiện và bật lại được.
+  const catsQ = useApiData((s) => API.admin.getCategoriesWithCounts({ signal: s }), []);
+  const fbQ = useApiData((s) => API.admin.getFeedbackCategories({ signal: s }), []);
 
   const cats = catsQ.data || [];
   const fbCats = fbQ.data || [];
@@ -332,12 +330,12 @@ function AdminCatalogs({ lang, showToast }) {
     const call = modal.item ? cfg.update(modal.item[cfg.rowKey], form) : cfg.create(form);
     return call
       .then(() => { cfg.query.reload(); setModal(null); showToast(t('dt_saved')); })
-      .catch(() => { showToast(t('dt_save_error')); });
+      .catch((err) => { showToast(API.errorDetail(err) || t('dt_save_error')); });
   };
 
   const del = () => cfg.remove(deleting[cfg.rowKey])
     .then(() => { cfg.query.reload(); setDeleting(null); showToast(t('dt_deleted')); })
-    .catch(() => { showToast(t('dt_save_error')); });
+    .catch((err) => { showToast(API.errorDetail(err) || t('dt_save_error')); });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -417,11 +415,11 @@ function AdminServices({ lang, showToast }) {
     const call = modal.item ? API.admin.updateService(modal.item.id, form) : API.admin.createService(form);
     return call
       .then(() => { svcQ.reload(); setModal(null); showToast(t('dt_saved')); })
-      .catch(() => { showToast(t('dt_save_error')); });
+      .catch((err) => { showToast(API.errorDetail(err) || t('dt_save_error')); });
   };
   const del = () => API.admin.deleteService(deleting.id)
     .then(() => { svcQ.reload(); setDeleting(null); showToast(t('dt_deleted')); })
-    .catch(() => { showToast(t('dt_save_error')); });
+    .catch((err) => { showToast(API.errorDetail(err) || t('dt_save_error')); });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -463,6 +461,7 @@ function AdminServices({ lang, showToast }) {
                     <td style={{ maxWidth: 300 }}>
                       <strong style={{ fontSize: 'var(--fs-14)', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pick(s, lang)}</strong>
                       <span style={{ fontSize: 'var(--fs-12)', color: 'var(--ink-4)', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.code}</span>
+                      {!s.active && <Badge tone="neutral" dot={false}>{t('c_inactive')}</Badge>}
                     </td>
                     <td><span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 'var(--fs-13)', whiteSpace: 'nowrap' }}>{c && <Icon name={c.icon} size={14} style={{ color: 'var(--ink-3)' }}/>}{c ? pick(c, lang) : '—'}</span></td>
                     <td style={{ fontSize: 'var(--fs-13)', whiteSpace: 'nowrap' }}>{s.processingDays} {t('svc_working_days')}</td>

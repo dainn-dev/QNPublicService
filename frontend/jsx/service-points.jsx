@@ -176,22 +176,38 @@ function ReviewDialog({ lang, pointName, onClose, onSubmit }) {
 }
 
 // ---------- Chi tiết điểm dịch vụ ----------
-function ServicePointDetail({ lang, navigate, pointId }) {
+function ServicePointDetail(props) {
+  const p = window.DATA.servicePoints.find((x) => x.id === props.pointId);
+  return p ? <ServicePointView key={p.id} {...props} p={p} /> : <NotFoundScreen lang={props.lang} navigate={props.navigate} back="points" />;
+}
+
+function ServicePointView({ lang, navigate, loggedIn, p }) {
   const t = useT(lang);
-  const p = window.DATA.servicePoints.find((x) => x.id === pointId) || window.DATA.servicePoints[0];
-  const [reviews, setReviews] = React.useState(window.DATA.reviews[p.id] || []);
+  const summary = useApiData(() => window.Citizen.ratings(p.id), [p.id]);
+  const reviews = ((summary.data && summary.data.ratings) || []).map((r) => ({
+    name: r.userName, rating: r.score, date: API.map.date((r.createdAt || '').slice(0, 10)), vi: r.comment || '', en: r.comment || '',
+  }));
+  const rating = summary.data ? summary.data.average : p.rating;
+  const ratingCount = summary.data ? summary.data.count : p.ratingCount;
+  const [error, setError] = React.useState('');
   const [writing, setWriting] = React.useState(false);
   const services = p.serviceIds.map((id) => window.DATA.services.find((s) => s.id === id)).filter(Boolean);
-  const submitReview = ({ rating, text }) => {
-    setReviews([{ name: window.DATA.user.fullName, rating, date: '12/06/2026', vi: text || '—', en: text || '—' }, ...reviews]);
-    setWriting(false);
+  const submitReview = async ({ rating: score, text }) => {
+    setWriting(false); setError('');
+    try {
+      await window.Citizen.ratePoint(p.id, score, text.trim() || null);
+      const fresh = await window.Citizen.ratings(p.id);
+      p.rating = fresh.average; p.ratingCount = fresh.count;
+      summary.reload();
+    } catch (err) { setError(window.Citizen.errorText(err, lang)); }
   };
+  const writeReview = () => (loggedIn ? setWriting(true) : navigate('login'));
 
   const InfoRow = ({ icon, label, value, link }) => value ?
   <div style={{ display: 'flex', gap: 12, padding: '11px 0', borderTop: '1px solid var(--line-soft)', fontSize: 'var(--fs-14)' }}>
       <Icon name={icon} size={17} style={{ color: 'var(--ink-4)', marginTop: 2 }} />
       <span style={{ width: 110, color: 'var(--ink-3)', flex: 'none' }}>{label}</span>
-      {link ? <a href="#" onClick={(e) => e.preventDefault()} style={{ fontWeight: 600 }}>{value}</a> : <strong style={{ fontWeight: 600 }}>{value}</strong>}
+      {link ? <a href={/^https?:\/\//i.test(value) ? value : 'https://' + value} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600 }}>{value}</a> : <strong style={{ fontWeight: 600 }}>{value}</strong>}
     </div> :
   null;
 
@@ -216,8 +232,8 @@ function ServicePointDetail({ lang, navigate, pointId }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           <Badge tone={p.open ? 'success' : 'neutral'}>{t(p.open ? 'sp_open' : 'sp_closed')}</Badge>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-14)' }}>
-            <Stars rating={p.rating} /><strong>{p.rating}</strong>
-            <span style={{ color: 'var(--ink-3)' }}>· {p.ratingCount} {t('sp_rating')}</span>
+            <Stars rating={rating} /><strong>{rating}</strong>
+            <span style={{ color: 'var(--ink-3)' }}>· {ratingCount} {t('sp_rating')}</span>
           </span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 'var(--fs-14)', color: 'var(--ink-3)' }}>
             <Icon name="navigation" size={14} />{p.distance} {t('km')}
@@ -262,8 +278,9 @@ function ServicePointDetail({ lang, navigate, pointId }) {
           <section className="card" style={{ padding: '22px 24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
               <h2 style={{ fontSize: 'var(--fs-18)' }}>{t('sp_reviews')}</h2>
-              <button className="btn btn-soft btn-sm" onClick={() => setWriting(true)}><Icon name="star" size={14} />{t('sp_write_review')}</button>
+              <button className="btn btn-soft btn-sm" onClick={writeReview}><Icon name="star" size={14} />{t('sp_write_review')}</button>
             </div>
+            <FormError text={error} />
             {reviews.length === 0 && <EmptyState icon="star" title={t('empty')} />}
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               {reviews.map((r, i) =>
@@ -307,9 +324,13 @@ function ServicePointDetail({ lang, navigate, pointId }) {
 }
 
 // ---------- Chỉ đường ----------
-function RouteScreen({ lang, navigate, pointId }) {
+function RouteScreen(props) {
+  const p = window.DATA.servicePoints.find((x) => x.id === props.pointId);
+  return p ? <RouteView key={p.id} {...props} p={p} /> : <NotFoundScreen lang={props.lang} navigate={props.navigate} back="points" />;
+}
+
+function RouteView({ lang, navigate, p }) {
   const t = useT(lang);
-  const p = window.DATA.servicePoints.find((x) => x.id === pointId) || window.DATA.servicePoints[0];
   const [mode, setMode] = React.useState('driving');
   const userPos = [15.1158, 108.7989]; // vị trí mô phỏng
   const est = mode === 'driving' ?
@@ -332,7 +353,7 @@ function RouteScreen({ lang, navigate, pointId }) {
   React.useEffect(() => {
     if (!divRef.current || mapRef.current) return;
     const map = L.map(divRef.current, { scrollWheelZoom: false });
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '&copy; OpenStreetMap contributors &copy; CARTO', subdomains: 'abcd', maxZoom: 19 }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }).addTo(map);
     const mid = [(userPos[0] + p.lat) / 2 + 0.002, (userPos[1] + p.lng) / 2 - 0.003];
     const line = L.polyline([userPos, mid, [p.lat, p.lng]], { color: '#B91C1C', weight: 5, opacity: 0.85, dashArray: null }).addTo(map);
     L.circleMarker(userPos, { radius: 8, color: '#fff', weight: 3, fillColor: '#1D4ED8', fillOpacity: 1 }).addTo(map).bindPopup(t('route_from'));

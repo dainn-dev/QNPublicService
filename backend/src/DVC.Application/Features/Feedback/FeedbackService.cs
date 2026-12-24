@@ -30,6 +30,8 @@ public sealed class FeedbackService
     // ----- Admin category CRUD -----
     public async Task<FeedbackCategoryDto> CreateCategoryAsync(CreateFeedbackCategoryDto dto, CancellationToken ct = default)
     {
+        Validate.Text(dto.Code, "code", 50);
+        Validate.Text(dto.Name, "name", 255);
         if (await _db.FeedbackCategories.AnyAsync(c => c.Code == dto.Code, ct))
             throw new ConflictException($"Feedback category code '{dto.Code}' already exists.");
 
@@ -43,6 +45,7 @@ public sealed class FeedbackService
     {
         var entity = await _db.FeedbackCategories.FirstOrDefaultAsync(c => c.Id == id, ct)
             ?? throw NotFoundException.For("Feedback category", id);
+        Validate.Text(dto.Name, "name", 255);
         entity.Name = dto.Name;
         entity.IsActive = dto.IsActive;
         await _db.SaveChangesAsync(ct);
@@ -68,6 +71,9 @@ public sealed class FeedbackService
         var citizenId = _user.RequireUserId();
         if (!await _db.FeedbackCategories.AnyAsync(c => c.Id == dto.CategoryId, ct))
             throw NotFoundException.For("Feedback category", dto.CategoryId);
+
+        Validate.Text(dto.Title, "title", 255);
+        Validate.Text(dto.Description, "description", 4000);
 
         var now = DateTime.UtcNow;
         var priority = dto.Priority ?? FeedbackPriority.Normal;
@@ -128,6 +134,7 @@ public sealed class FeedbackService
         var report = await _db.FeedbackReports.FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw NotFoundException.For("Feedback report", id);
         EnsureOwnerOrOfficer(report.CitizenId);
+        Validate.WebUrl(dto.Url, "url");
 
         var att = new FeedbackAttachment { FeedbackReportId = id, Url = dto.Url, FileName = dto.FileName, ContentType = dto.ContentType };
         _db.FeedbackAttachments.Add(att);
@@ -146,13 +153,15 @@ public sealed class FeedbackService
         // Citizens cannot post internal notes.
         var isInternal = dto.IsInternal && isOfficer;
 
+        Validate.Text(dto.Content, "content", 4000);
         var comment = new FeedbackComment { FeedbackReportId = id, AuthorId = authorId, Content = dto.Content, IsInternal = isInternal };
         _db.FeedbackComments.Add(comment);
 
         // Notify the other party of a visible comment.
         if (!isInternal)
         {
-            var target = isOfficer ? report.CitizenId : report.AssignedOfficerId;
+            var target = isOfficer ? report.CitizenId
+                : report.AssignedOfficerId is { } assigned ? await _db.OfficerUserIdAsync(assigned, ct) : (Guid?)null;
             if (target is { } t && t != authorId)
                 await _notifications.NotifyAsync(t, NotificationType.Feedback, "Phản ánh có phản hồi mới",
                     $"Phản ánh {report.Code} có bình luận mới.", nameof(FeedbackReport), report.Id, ct: ct);
@@ -166,7 +175,7 @@ public sealed class FeedbackService
     // ----- Officer -----
     public async Task<PagedResult<FeedbackReportDto>> ListForOfficerAsync(
         FeedbackStatus? status, Guid? assignedOfficerId, FeedbackPriority? priority,
-        Guid? categoryId, int? wardCode, int page = 1, int pageSize = 20, CancellationToken ct = default)
+        Guid? categoryId, int? wardCode, int page = 1, int pageSize = 20, CancellationToken ct = default, string? search = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
@@ -177,6 +186,12 @@ public sealed class FeedbackService
                 && (priority == null || r.Priority == priority)
                 && (categoryId == null || r.CategoryId == categoryId)
                 && (wardCode == null || r.WardCode == wardCode));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(r => r.Code.ToLower().Contains(term) || r.Title.ToLower().Contains(term)
+                || _db.UserProfiles.Any(p => p.UserId == r.CitizenId && p.FullName != null && p.FullName.ToLower().Contains(term)));
+        }
 
         var total = await query.CountAsync(ct);
         var rows = await query
@@ -193,11 +208,12 @@ public sealed class FeedbackService
         var report = await LoadDetailQuery().FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw NotFoundException.For("Feedback report", id);
 
+        await _db.EnsureOfficerExistsAsync(dto.OfficerId, ct);
         report.AssignedOfficerId = dto.OfficerId;
         if (report.Status is FeedbackStatus.Submitted or FeedbackStatus.Received)
             TransitionTo(report, FeedbackStatus.Assigned, "Đã phân công xử lý");
 
-        await _notifications.NotifyAsync(dto.OfficerId, NotificationType.Feedback, "Phản ánh được phân công",
+        await _notifications.NotifyAsync(await _db.OfficerUserIdAsync(dto.OfficerId, ct), NotificationType.Feedback, "Phản ánh được phân công",
             $"Bạn được phân công xử lý phản ánh {report.Code}.", nameof(FeedbackReport), report.Id, ct: ct);
 
         await _db.SaveChangesAsync(ct);
@@ -212,7 +228,7 @@ public sealed class FeedbackService
         TransitionTo(report, dto.Status, dto.Note);
 
         await _notifications.NotifyAsync(report.CitizenId, NotificationType.Feedback, "Cập nhật phản ánh",
-            $"Phản ánh {report.Code} chuyển sang trạng thái {dto.Status}.", nameof(FeedbackReport), report.Id, ct: ct);
+            $"Phản ánh {report.Code} chuyển sang trạng thái {StatusLabels.Of(dto.Status)}.", nameof(FeedbackReport), report.Id, ct: ct);
 
         await _db.SaveChangesAsync(ct);
         return await GetByIdAsync(report.Id, includeInternal: true, ct);

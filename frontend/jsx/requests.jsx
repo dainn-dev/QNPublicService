@@ -24,14 +24,16 @@ function Stepper({ steps, current }) {
 
 }
 
-function CreateRequest({ lang, navigate, params }) {
+function CreateRequest({ lang, navigate, params, user }) {
   const t = useT(lang);
   const [step, setStep] = React.useState(0);
   const [serviceId, setServiceId] = React.useState(params && params.serviceId || '');
   const [pointId, setPointId] = React.useState(params && params.pointId || '');
   const [desc, setDesc] = React.useState('');
   const [files, setFiles] = React.useState([]);
-  const [submitted, setSubmitted] = React.useState(false);
+  const [submitted, setSubmitted] = React.useState(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
 
   const s = window.DATA.services.find((x) => x.id === serviceId);
   const p = window.DATA.servicePoints.find((x) => x.id === pointId);
@@ -42,7 +44,22 @@ function CreateRequest({ lang, navigate, params }) {
   const stepKey = stepKeys[Math.min(step, stepKeys.length - 1)];
   const stepLabels = { service: 'req_step_service', info: 'req_step_info', docs: 'req_step_docs', payment: 'req_step_payment', confirm: 'req_step_confirm' };
   const steps = stepKeys.map((k) => t(stepLabels[k]));
-  const canNext = stepKey === 'service' ? !!serviceId : stepKey === 'info' ? !!pointId : stepKey === 'docs' ? files.length > 0 : true;
+  // Thủ tục chưa gắn điểm tiếp nhận nào vẫn nộp trực tuyến được.
+  const canNext = stepKey === 'service' ? !!s : stepKey === 'info' ? !!p || availablePoints.length === 0 : stepKey === 'docs' ? files.length > 0 : true;
+  const submit = async () => {
+    setBusy(true); setError('');
+    let created = null;
+    try {
+      created = await window.Citizen.submitRequest({ publicServiceId: s.id, servicePointId: p ? p.id : null, note: desc.trim() || null });
+      for (const f of files) await window.Citizen.attachToRequest(created.rawId, f, false);
+      setSubmitted(created);
+    } catch (err) {
+      // Hồ sơ đã tạo nhưng tải tệp lỗi → vẫn báo mã hồ sơ để công dân nộp bổ sung.
+      if (created) setSubmitted({ ...created, uploadFailed: true });
+      else setError(window.Citizen.errorText(err, lang));
+    }
+    setBusy(false);
+  };
   const confirmPayment = () => {
     setPayState('checking');
     setTimeout(() => {
@@ -61,12 +78,13 @@ function CreateRequest({ lang, navigate, params }) {
           <h1 style={{ fontSize: 'var(--fs-24)', fontWeight: 800 }}>{t('req_success_title')}</h1>
           <p style={{ color: 'var(--ink-3)', marginTop: 10 }}>{t('req_success_sub')}</p>
           <div style={{ fontSize: 'var(--fs-24)', fontWeight: 800, letterSpacing: '0.04em', color: 'var(--primary)', background: 'var(--primary-soft)', borderRadius: 'var(--r-md)', padding: '12px 18px', margin: '14px 0 18px', fontVariantNumeric: 'tabular-nums' }}>
-            QNG-2026-04913
+            {submitted.code}
           </div>
           <p style={{ fontSize: 'var(--fs-14)', color: 'var(--ink-3)' }}>{t('req_success_note')}</p>
+          {submitted.uploadFailed && <FormError text={lang === 'en' ? 'Some files could not be uploaded. Add them from the application page.' : 'Một số tệp chưa tải lên được. Vui lòng bổ sung tại trang chi tiết hồ sơ.'} />}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 26, flexWrap: 'wrap' }}>
             <button className="btn btn-secondary" onClick={() => navigate('home')}>{t('nav_home')}</button>
-            <button className="btn btn-primary" onClick={() => navigate('track')}>{t('qa_track')}</button>
+            <button className="btn btn-primary" onClick={() => navigate('requests/' + submitted.rawId)}>{t('qa_track')}</button>
           </div>
         </div>
       </main>);
@@ -87,7 +105,11 @@ function CreateRequest({ lang, navigate, params }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               <div className="field">
                 <label className="field-label" htmlFor="cr-svc">{t('req_select_service')} <span className="req">*</span></label>
-                <select id="cr-svc" className="select" value={serviceId} onChange={(e) => {setServiceId(e.target.value);setPointId('');}}>
+                <select id="cr-svc" className="select" value={serviceId} onChange={(e) => {
+                  setServiceId(e.target.value);
+                  const current = window.DATA.servicePoints.find((x) => x.id === pointId);
+                  if (!current || !current.serviceIds.includes(e.target.value)) setPointId('');
+                }}>
                   <option value="">—</option>
                   {window.DATA.services.map((x) => <option key={x.id} value={x.id}>{pick(x, lang)}</option>)}
                 </select>
@@ -164,7 +186,7 @@ function CreateRequest({ lang, navigate, params }) {
                 [t('pay_bank'), 'Vietcombank — CN Quảng Ngãi'],
                 [t('pay_account'), '0271 000 482 996'],
                 [t('pay_account_name'), 'UBND TP QUANG NGAI'],
-                [t('pay_note'), 'QNG 04913 ' + window.DATA.user.phone.replace(/\s/g, '')]].
+                [t('pay_note'), 'QNG ' + ((user && user.phone) || '').replace(/\s/g, '')]].
                 map(([label, value], i) =>
                 <div key={i} style={{ display: 'grid', gridTemplateColumns: '170px 1fr', gap: 12, padding: '11px 0', borderTop: i ? '1px solid var(--line-soft)' : 'none', fontSize: 'var(--fs-14)' }}>
                       <span style={{ color: 'var(--ink-3)' }}>{label}</span>
@@ -213,13 +235,14 @@ function CreateRequest({ lang, navigate, params }) {
             </div>
           }
 
+          {error && <div style={{ marginTop: 18 }}><FormError text={error} /></div>}
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 28, gap: 12 }}>
             <button className="btn btn-secondary" disabled={step === 0} onClick={() => setStep(step - 1)}>
               <Icon name="arrowleft" size={16} />{t('back')}
             </button>
             {stepKey !== 'confirm' ?
             <button className="btn btn-primary" disabled={!canNext || stepKey === 'payment'} onClick={() => setStep(step + 1)} style={{ visibility: stepKey === 'payment' ? 'hidden' : 'visible' }}>{t('next')}<Icon name="chevronright" size={16} /></button> :
-            <button className="btn btn-primary btn-lg" onClick={() => setSubmitted(true)}><Icon name="send" size={16} />{t('req_submit')}</button>}
+            <button className="btn btn-primary btn-lg" disabled={busy} onClick={submit}><Icon name="send" size={16} />{t('req_submit')}</button>}
           </div>
         </div>
       </div>
@@ -231,10 +254,7 @@ function CreateRequest({ lang, navigate, params }) {
 function TrackRequest({ lang, navigate }) {
   const t = useT(lang);
   const [q, setQ] = React.useState('');
-  const [searched, setSearched] = React.useState(false);
-  const results = searched ?
-  window.DATA.requests.filter((r) => !q || r.id.toLowerCase().includes(q.toLowerCase()) || q.replace(/\s/g, '').length >= 9) :
-  window.DATA.requests;
+  const [query, setQuery] = React.useState('');
 
   return (
     <main style={{ minHeight: '70vh' }}>
@@ -243,7 +263,7 @@ function TrackRequest({ lang, navigate }) {
       title={t('track_title')} sub={t('track_sub')} />
 
       <div className="container" style={{ maxWidth: 860, marginTop: 20, marginBottom: 24 }}>
-        <form onSubmit={(e) => {e.preventDefault();setSearched(true);}}
+        <form onSubmit={(e) => {e.preventDefault();setQuery(q.trim());}}
         style={{ display: 'flex', gap: 8, background: '#fff', border: '1.5px solid var(--line)', borderRadius: 'var(--r-full)', padding: 6, boxShadow: 'var(--shadow-md)' }}>
           <span style={{ display: 'grid', placeItems: 'center', paddingLeft: 14, color: 'var(--ink-4)' }}><Icon name="filesearch" size={19} /></span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('track_ph')} aria-label={t('track_title')}
@@ -251,30 +271,15 @@ function TrackRequest({ lang, navigate }) {
           <button type="submit" className="btn btn-primary" style={{ borderRadius: 'var(--r-full)' }}>{t('track_btn')}</button>
         </form>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 28 }}>
-          {results.length === 0 && <EmptyState icon="filesearch" title={t('empty')} />}
-          {results.map((r) => {
-            const s = window.DATA.services.find((x) => x.id === r.serviceId);
-            return (
-              <button key={r.id} onClick={() => navigate('requests/' + r.id)} className="card card-hover"
-              style={{ padding: '18px 22px', background: '#fff', textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 16, width: '100%' }}>
-                <span style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--primary-soft)', color: 'var(--primary)', display: 'grid', placeItems: 'center', flex: 'none' }}>
-                  <Icon name="doc" size={20} />
-                </span>
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: 'var(--fs-15)', fontVariantNumeric: 'tabular-nums' }}>{r.id}</strong>
-                    <StatusBadge status={r.status} map={window.STATUS_META} lang={lang} />
-                  </span>
-                  <span style={{ display: 'block', fontSize: 'var(--fs-14)', color: 'var(--ink-2)', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {s ? pick(s, lang) : ''}
-                  </span>
-                  <span style={{ fontSize: 'var(--fs-13)', color: 'var(--ink-4)' }}>{t('track_submitted_date')}: {r.submitted}</span>
-                </span>
-                <Icon name="chevronright" size={18} style={{ color: 'var(--ink-4)' }} />
-              </button>);
-
-          })}
+        <div style={{ marginTop: 28 }}>
+          <Loader lang={lang} load={() => window.Citizen.myRequests()}>
+            {(items) => {
+              const needle = query.toLowerCase();
+              const digits = query.replace(/\s/g, '');
+              const results = !query ? items : items.filter((r) => r.code.toLowerCase().includes(needle) || (digits.length >= 9 && r.phone.replace(/\s/g, '') === digits));
+              return <RequestList lang={lang} navigate={navigate} items={results} />;
+            }}
+          </Loader>
         </div>
       </div>
     </main>);
@@ -283,38 +288,79 @@ function TrackRequest({ lang, navigate }) {
 
 // ---------- Chi tiết hồ sơ ----------
 function RequestDetail({ lang, navigate, requestId }) {
+  return (
+    <Loader lang={lang} deps={[requestId]} load={() => window.Citizen.request(requestId)}>
+      {(r, reload) => <RequestView lang={lang} navigate={navigate} r={r} reload={reload} />}
+    </Loader>);
+
+}
+
+const OPEN_STATUSES = ['submitted', 'received', 'processing', 'waiting'];
+
+function RequestView({ lang, navigate, r, reload }) {
   const t = useT(lang);
-  const r = window.DATA.requests.find((x) => x.id === requestId) || window.DATA.requests[0];
   const s = window.DATA.services.find((x) => x.id === r.serviceId);
   const p = window.DATA.servicePoints.find((x) => x.id === r.pointId);
+  const [files, setFiles] = React.useState([]);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [rating, setRating] = React.useState(false);
+  const [rated, setRated] = React.useState(false);
+  // Ghi chú mới nhất của cán bộ khi yêu cầu bổ sung / từ chối / hoàn thành.
+  const note = r.history.slice().reverse().find((h) => h.note && ['waiting', 'rejected', 'completed'].includes(h.status));
+
+  const run = async (action) => {
+    setBusy(true); setError('');
+    try { await action(); reload(); }
+    catch (err) { setError(window.Citizen.errorText(err, lang)); }
+    setBusy(false);
+  };
+  const supplement = () => run(async () => {
+    for (const f of files) await window.Citizen.attachToRequest(r.rawId, f, true);
+    setFiles([]);
+  });
+  const cancel = () => {
+    if (window.confirm(lang === 'en' ? 'Cancel this application?' : 'Bạn chắc chắn muốn hủy hồ sơ này?')) run(() => window.Citizen.cancelRequest(r.rawId));
+  };
 
   return (
     <main>
       <PageHead lang={lang} navigate={navigate}
-      crumbs={[{ label: t('track_title'), route: 'track' }, { label: r.id }]}
-      title={r.id}
+      crumbs={[{ label: t('track_title'), route: 'track' }, { label: r.code }]}
+      title={r.code}
       sub={s ? pick(s, lang) : ''}
       actions={<StatusBadge status={r.status} map={window.STATUS_META} lang={lang} />} />
 
       <div className="container rqd-grid" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 24, marginTop: 24, alignItems: 'start', marginBottom: 24 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <FormError text={error} />
           {/* Tiến trình */}
           <section className="card" style={{ padding: '22px 24px' }}>
             <h2 style={{ fontSize: 'var(--fs-18)', marginBottom: 18 }}>{t('req_timeline')}</h2>
-            <Timeline items={r.timeline} statusMap={window.STATUS_META} lang={lang} />
+            <Timeline items={toTimeline(r.history)} statusMap={window.STATUS_META} lang={lang} />
           </section>
 
           {/* Ghi chú cán bộ */}
-          {r.officerNote &&
+          {(note || r.status === 'waiting') &&
           <section className="card" style={{ padding: '22px 24px', background: r.status === 'waiting' ? 'var(--warning-soft)' : 'var(--bg-soft)', borderColor: r.status === 'waiting' ? 'var(--warning-border)' : 'var(--line)' }}>
               <h2 style={{ fontSize: 'var(--fs-18)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 9 }}>
                 <Icon name={r.status === 'waiting' ? 'alert' : 'info'} size={19} style={{ color: r.status === 'waiting' ? 'var(--warning)' : 'var(--info)' }} />
                 {t('req_officer_notes')}
               </h2>
-              <p style={{ fontSize: 'var(--fs-15)', color: 'var(--ink-2)', lineHeight: 1.7 }}>{lang === 'en' ? r.officerNote.en : r.officerNote.vi}</p>
+              {note && <p style={{ fontSize: 'var(--fs-15)', color: 'var(--ink-2)', lineHeight: 1.7 }}>{note.note}</p>}
               {r.status === 'waiting' &&
-            <button className="btn btn-primary" style={{ marginTop: 16 }}><Icon name="upload" size={16} />{lang === 'en' ? 'Upload supplement' : 'Nộp bổ sung'}</button>
+            <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <UploadBox lang={lang} files={files} setFiles={setFiles} />
+                  <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} disabled={busy || !files.length} onClick={supplement}><Icon name="upload" size={16} />{lang === 'en' ? 'Submit supplement' : 'Nộp bổ sung'}</button>
+                </div>
             }
+            </section>
+          }
+
+          {r.comments.length > 0 &&
+          <section className="card" style={{ padding: '22px 24px' }}>
+              <h2 style={{ fontSize: 'var(--fs-18)', marginBottom: 8 }}>{lang === 'en' ? 'Messages' : 'Trao đổi'}</h2>
+              <CommentList items={r.comments} />
             </section>
           }
         </div>
@@ -327,7 +373,7 @@ function RequestDetail({ lang, navigate, requestId }) {
             [t('req_select_service'), s ? pick(s, lang) : '—'],
             [t('req_select_point'), p ? pick(p, lang) : '—'],
             [t('track_submitted_date'), r.submitted],
-            [t('req_description'), r.description]].
+            [t('req_description'), r.note || '—']].
             map(([label, value], i) =>
             <div key={i} style={{ padding: '10px 0', borderTop: i ? '1px solid var(--line-soft)' : 'none', fontSize: 'var(--fs-14)' }}>
                 <span style={{ display: 'block', color: 'var(--ink-3)', fontSize: 'var(--fs-13)', marginBottom: 2 }}>{label}</span>
@@ -339,18 +385,25 @@ function RequestDetail({ lang, navigate, requestId }) {
           {/* Giấy tờ */}
           <section className="card" style={{ padding: '22px 24px' }}>
             <h2 style={{ fontSize: 'var(--fs-18)', marginBottom: 12 }}>{t('req_docs')} ({r.documents.length})</h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {r.documents.map((d, i) =>
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px solid var(--line)', borderRadius: 'var(--r-md)', padding: '10px 13px', fontSize: 'var(--fs-14)' }}>
-                  <Icon name="doc" size={17} style={{ color: 'var(--primary)', flex: 'none' }} />
-                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.name}</span>
-                  <span style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-13)', flex: 'none' }}>{d.size}</span>
-                </div>
-              )}
-            </div>
+            <FileLinks files={r.documents} />
           </section>
+
+          {OPEN_STATUSES.includes(r.status) &&
+          <button className="btn btn-secondary" disabled={busy} onClick={cancel} style={{ justifyContent: 'center', color: 'var(--danger)' }}>
+              <Icon name="x" size={16} />{lang === 'en' ? 'Cancel application' : 'Hủy hồ sơ'}
+            </button>
+          }
+          {r.status === 'completed' && (rated || r.rating ?
+          <p style={{ color: 'var(--success)', fontWeight: 600 }}>
+              {lang === 'en' ? 'Thanks for your rating!' : 'Cảm ơn bạn đã đánh giá!'}{r.rating ? ` (${r.rating}/5)` : ''}
+            </p> :
+          <button className="btn btn-primary" onClick={() => setRating(true)} style={{ justifyContent: 'center' }}><Icon name="star" size={16} />{t('rv_title')}</button>)}
         </div>
       </div>
+      {rating &&
+      <ReviewDialog lang={lang} pointName={r.code} onClose={() => setRating(false)}
+        onSubmit={({ rating: score, text }) => { setRating(false); run(async () => { await window.Citizen.rateRequest(r.rawId, score, text.trim() || null); setRated(true); }); }} />
+      }
       <style>{`@media (max-width: 880px) { .rqd-grid { grid-template-columns: 1fr !important; } }`}</style>
     </main>);
 

@@ -25,9 +25,6 @@ function AdminApp({ onLogout }) {
   const [toast, setToast] = React.useState('');
   const toastTimer = React.useRef(null);
 
-  const [users, setUsers] = React.useState(window.ADATA.users);
-  const [officers, setOfficers] = React.useState(window.ADATA.officerProfiles);
-
   const showToast = (msg) => {
     setToast(msg);
     clearTimeout(toastTimer.current);
@@ -62,14 +59,14 @@ function AdminApp({ onLogout }) {
   };
 
   let screen;
-  if (path === 'users') screen = <AdminUsers lang={lang} users={users} setUsers={setUsers} showToast={showToast} />;else
-  if (path === 'officers') screen = <AdminOfficers lang={lang} officers={officers} setOfficers={setOfficers} showToast={showToast} />;else
+  if (path === 'users') screen = <AdminUsers lang={lang} showToast={showToast} />;else
+  if (path === 'officers') screen = <AdminOfficers lang={lang} showToast={showToast} />;else
   if (path === 'services') screen = <AdminServices lang={lang} showToast={showToast} />;else
   if (path === 'points') screen = <AdminServicePoints lang={lang} showToast={showToast} />;else
   if (path === 'catalogs') screen = <AdminCatalogs lang={lang} showToast={showToast} />;else
   if (path === 'notifications') screen = <AdminNotifications lang={lang} showToast={showToast} />;else
   if (path === 'audit') screen = <AdminAudit lang={lang} showToast={showToast} />;else
-  screen = <AdminUsers lang={lang} users={users} setUsers={setUsers} showToast={showToast} />;
+  screen = <AdminUsers lang={lang} showToast={showToast} />;
 
   return (
     <React.Fragment>

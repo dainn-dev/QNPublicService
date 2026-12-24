@@ -22,12 +22,13 @@
   // Token cho các endpoint admin ([Authorize]). Lấy từ window.API_TOKEN
   // hoặc localStorage 'qng-api-token'. Khi chưa đăng nhập → null (calls 401).
   function authToken() {
-    try { return window.API_TOKEN || localStorage.getItem('qng-api-token') || null; }
+    const key = 'qng-api-token' + (window.QNG_SESSION ? '-' + window.QNG_SESSION : '');
+    try { return window.API_TOKEN || localStorage.getItem(key) || null; }
     catch (e) { return window.API_TOKEN || null; }
   }
 
   // Các endpoint xác thực tự quản token — không can thiệp vòng retry-401.
-  function isAuthPath(path) { return /^\/api\/auth\//.test(String(path)); }
+  function isAuthPath(path) { return /^\/api\/auth\/(login|register|refresh|logout)\b/.test(String(path)); }
 
   // Khi gặp 401, nếu module Auth có mặt thì thử làm mới token rồi gọi lại 1 lần.
   // Trả về access token mới (chuỗi) nếu làm mới được, ngược lại null.
@@ -209,16 +210,16 @@
 
   // ---------- Bộ ánh xạ từng thực thể ----------
 
-  // (#1) Song ngữ: API chỉ trả tiếng Việt cho category/service/point →
-  // dùng tiếng Việt cho cả vi lẫn en (fallback) cho tới khi backend bổ sung.
+  // (#1) Song ngữ: thiếu bản tiếng Anh thì dùng tiếng Việt.
   function mapCategory(c) {
     return {
       id: c.id,
       code: c.code,
       icon: categoryIcon(c.code),
       vi: c.name,
-      en: c.name,
+      en: c.nameEn || c.name,
       description: c.description || '',
+      descriptionEn: c.descriptionEn || '',
       displayOrder: c.displayOrder != null ? c.displayOrder : 0,
       active: c.isActive !== false,
       count: null, // (#6) API không trả count — tính lại ở getCategoriesWithCounts
@@ -255,11 +256,15 @@
       categoryId: s.categoryId,
       code: s.code,
       featured: !!s.isFeatured,
+      active: s.isActive !== false,
       level: mapServiceLevel(s.serviceLevel),
       vi: s.name,
-      en: s.name,
+      en: s.nameEn || s.name,
       descVi: s.description || '',
-      descEn: s.description || '',
+      descEn: s.descriptionEn || s.description || '',
+      nameEn: s.nameEn || '',
+      descriptionEn: s.descriptionEn || '',
+      rawLevel: s.serviceLevel,
       documents: parseDocuments(s.requiredDocuments),
       processingDays: s.processingTimeDays != null ? s.processingTimeDays : 0,
       fee: num(s.fee),
@@ -271,7 +276,8 @@
       id: p.id,
       code: p.code,
       vi: p.name,
-      en: p.name,
+      en: p.nameEn || p.name,
+      nameEn: p.nameEn || '',
       type: p.type || 'Ubnd',
       address: p.address || '',
       provinceCode: p.provinceCode != null ? p.provinceCode : null,
@@ -324,6 +330,33 @@
       phone: u.phone || '',
       email: u.email || '',
       roles: u.roles || [],
+      fullName: u.fullName || '',
+      address: u.address || '',
+      active: !u.isLocked,
+      lastLogin: u.lastLoginAt ? formatDateTime(u.lastLoginAt) : null,
+    };
+  }
+
+  // Thông điệp lỗi dễ đọc từ ProblemDetails của backend (rỗng nếu không có).
+  function errorDetail(err) {
+    try {
+      const p = JSON.parse(err.body);
+      if (p.errors) return Object.values(p.errors).flat().join(' ');
+      return p.detail || '';
+    } catch (e) { return ''; }
+  }
+
+  function officerDto(form) {
+    const text = function (v) { return (v || '').trim() || null; };
+    return {
+      userId: form.userId,
+      fullName: (form.fullName || '').trim(),
+      department: text(form.department),
+      position: text(form.position),
+      servicePointId: form.servicePointId || null,
+      phoneNumber: text(form.phoneNumber),
+      area: text(form.area),
+      isActive: form.isActive !== false,
     };
   }
 
@@ -353,7 +386,7 @@
       id: a.id,
       at: formatDateTime(a.createdAt),
       rawAt: a.createdAt,
-      user: a.actorUserId ? shortId(a.actorUserId) : '—',
+      user: a.actorName || (a.actorUserId ? shortId(a.actorUserId) : '—'),
       rawUser: a.actorUserId || null,
       action: auditActionFromApi(a.action),
       rawAction: a.action,
@@ -532,6 +565,7 @@
     base.documents = (r.documents || []).map(mapRequestDocument);
     base.comments = (r.comments || []).map(mapRequestComment);
     base.history = (r.history || []).map(mapRequestHistory);
+    base.rating = r.ratingScore || null;
     return base;
   }
 
@@ -659,11 +693,19 @@
     };
   }
 
+  // Tên tiếng Anh: chỉ gửi khi khác bản tiếng Việt (trùng nghĩa là chưa dịch).
+  function englishName(form) {
+    const en = (form.en || '').trim();
+    return en && en !== (form.vi || '').trim() ? en : null;
+  }
+
   function categoryCreateDto(form) {
     return {
       code: (form.code || '').trim(),
       name: (form.vi || form.en || '').trim(),
+      nameEn: englishName(form),
       description: form.description ? String(form.description) : null,
+      descriptionEn: form.descriptionEn || null,
       parentId: form.parentId || null,
       displayOrder: form.displayOrder != null ? +form.displayOrder : 0,
     };
@@ -671,7 +713,9 @@
   function categoryUpdateDto(form) {
     return {
       name: (form.vi || form.en || '').trim(),
+      nameEn: englishName(form),
       description: form.description ? String(form.description) : null,
+      descriptionEn: form.descriptionEn || null,
       parentId: form.parentId || null,
       displayOrder: form.displayOrder != null ? +form.displayOrder : 0,
       isActive: form.active !== false,
@@ -683,22 +727,26 @@
       categoryId: form.categoryId,
       code: (form.code || '').trim(),
       name: (form.vi || form.en || '').trim(),
+      nameEn: englishName(form),
       description: form.descVi || form.description || null,
+      descriptionEn: form.descriptionEn || null,
       requiredDocuments: documentsToText(form.docsText != null ? form.docsText : form.documents) || null,
       processingTimeDays: form.processingDays != null && form.processingDays !== '' ? +form.processingDays : null,
       fee: +form.fee || 0,
-      serviceLevel: serviceLevelToApi(form.level),
+      serviceLevel: form.rawLevel && mapServiceLevel(form.rawLevel) === form.level ? form.rawLevel : serviceLevelToApi(form.level),
     };
   }
   function serviceUpdateDto(form) {
     return {
       categoryId: form.categoryId,
       name: (form.vi || form.en || '').trim(),
+      nameEn: englishName(form),
       description: form.descVi || form.description || null,
+      descriptionEn: form.descriptionEn || null,
       requiredDocuments: documentsToText(form.docsText != null ? form.docsText : form.documents) || null,
       processingTimeDays: form.processingDays != null && form.processingDays !== '' ? +form.processingDays : null,
       fee: +form.fee || 0,
-      serviceLevel: serviceLevelToApi(form.level),
+      serviceLevel: form.rawLevel && mapServiceLevel(form.rawLevel) === form.level ? form.rawLevel : serviceLevelToApi(form.level),
       isActive: form.active !== false,
     };
   }
@@ -713,6 +761,7 @@
   function pointBaseDto(form) {
     return {
       name: (form.vi || form.en || '').trim(),
+      nameEn: englishName(form),
       type: form.type || 'Ubnd',
       address: (form.address || '').trim(),
       provinceCode: form.provinceCode != null && form.provinceCode !== '' ? +form.provinceCode : null,
@@ -863,7 +912,7 @@
       getCategoriesWithCounts: function (opts) {
         return Promise.all([
           fetchJson('/api/admin/service-categories', opts),
-          fetchJson('/api/public-services', opts),
+          fetchJson('/api/admin/public-services', opts),
         ]).then(function (res) {
           const cats = res[0] || [], services = res[1] || [], counts = {};
           services.forEach(function (s) { counts[s.categoryId] = (counts[s.categoryId] || 0) + 1; });
@@ -880,8 +929,10 @@
         return write('/api/admin/service-categories/' + enc(id), 'DELETE', undefined, opts);
       },
 
-      // Public services (đọc dùng endpoint công khai — chỉ trả mục đang hoạt động)
-      getServices: function (params, opts) { return API.getServices(params, opts); },
+      // Public services (đọc bản quản trị: gồm cả mục đã vô hiệu)
+      getServices: function (params, opts) {
+        return fetchJson('/api/admin/public-services', opts).then(function (l) { return (l || []).map(mapService); });
+      },
       createService: function (form, opts) {
         return write('/api/admin/public-services', 'POST', serviceCreateDto(form), opts).then(mapService);
       },
@@ -906,9 +957,9 @@
         return write('/api/admin/feedback-categories/' + enc(id), 'DELETE', undefined, opts);
       },
 
-      // Service points (đọc dùng endpoint công khai — chỉ trả điểm đang hoạt động)
+      // Service points (đọc bản quản trị: gồm cả điểm đã đóng)
       getPoints: function (opts) {
-        return fetchJson('/api/service-points', opts).then(function (l) { return (l || []).map(mapServicePoint); });
+        return fetchJson('/api/admin/service-points', opts).then(function (l) { return (l || []).map(mapServicePoint); });
       },
       createPoint: function (form, opts) {
         return write('/api/admin/service-points', 'POST', pointCreateDto(form), opts).then(mapServicePoint);
@@ -945,6 +996,54 @@
       },
       deleteWard: function (code, opts) {
         return write('/api/admin/geo/wards/' + enc(code), 'DELETE', undefined, opts);
+      },
+
+      // ----- Người dùng (api/admin/users) -----
+      users: {
+        list: function (params, opts) {
+          params = params || {};
+          const path = '/api/admin/users' + qsFrom({
+            page: params.page || 1, pageSize: params.pageSize || 20,
+            search: (params.search || '').trim(), role: params.role,
+          });
+          return fetchJson(path, opts).then(function (p) { return mapPaged(p, mapAdminUser); });
+        },
+        create: function (form, opts) {
+          const email = (form.email || '').trim();
+          return write('/api/admin/users', 'POST', {
+            email: email, username: email, password: form.password,
+            fullName: (form.fullName || '').trim(), phone: (form.phone || '').trim() || null,
+            address: (form.address || '').trim() || null, role: form.role || null,
+          }, opts).then(mapAdminUser);
+        },
+        updateProfile: function (id, form, opts) {
+          return write('/api/admin/users/' + enc(id) + '/profile', 'PUT', {
+            fullName: (form.fullName || '').trim(), phone: (form.phone || '').trim() || null,
+            address: (form.address || '').trim() || null,
+          }, opts).then(mapAdminUser);
+        },
+        addRole: function (id, role, opts) {
+          return write('/api/admin/users/' + enc(id) + '/roles', 'POST', { role: role }, opts);
+        },
+        removeRole: function (id, role, opts) {
+          return write('/api/admin/users/' + enc(id) + '/roles/' + enc(role), 'DELETE', undefined, opts);
+        },
+        setActive: function (id, active, opts) {
+          return write('/api/admin/users/' + enc(id) + (active ? '/unlock' : '/lock'), 'POST', undefined, opts);
+        },
+      },
+
+      // ----- Hồ sơ cán bộ (api/admin/officers) -----
+      officers: {
+        list: function (opts) {
+          return fetchJson('/api/admin/officers', opts).then(function (l) { return l || []; });
+        },
+        create: function (form, opts) {
+          return write('/api/admin/officers', 'POST', officerDto(form), opts);
+        },
+        update: function (id, form, opts) {
+          return write('/api/admin/officers/' + enc(id), 'PUT', officerDto(form), opts);
+        },
       },
 
       // Người dùng — tìm theo tên/sđt/email (autocomplete người nhận push).
@@ -1040,6 +1139,7 @@
           assignedOfficerId: params.assignedOfficerId || null,
           publicServiceId: params.publicServiceId || null,
           servicePointId: params.servicePointId || null,
+          search: params.search || null,
           page: params.page || 1,
           pageSize: params.pageSize || 20,
         });
@@ -1106,6 +1206,7 @@
           categoryId: params.categoryId || null,
           assignedOfficerId: params.assignedOfficerId || null,
           wardCode: params.wardCode != null && params.wardCode !== '' ? params.wardCode : null,
+          search: params.search || null,
           page: params.page || 1,
           pageSize: params.pageSize || 20,
         });
@@ -1222,6 +1323,13 @@
     return { data: state.data, loading: state.loading, error: state.error, reload: reload };
   }
 
+  API.errorDetail = errorDetail;
+  // Cổng phục vụ địa bàn Quảng Ngãi (mã tỉnh 51): các danh sách chọn chỉ cần phường/xã của tỉnh.
+  // Chưa có dữ liệu tỉnh 51 thì trả nguyên danh sách.
+  window.localWards = function (wards) {
+    const local = (wards || []).filter(function (w) { return w.provinceCode === 51; });
+    return local.length ? local : (wards || []);
+  };
   window.API = API;
   window.useApiData = useApiData;
 })();

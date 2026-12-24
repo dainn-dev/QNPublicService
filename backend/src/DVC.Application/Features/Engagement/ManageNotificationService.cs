@@ -135,6 +135,7 @@ public sealed class ManageNotificationService
     {
         if (string.IsNullOrWhiteSpace(title))
             throw new ConflictException("Title is required.");
+        Validate.MaxLength(title, "title", 255);
     }
 
     private static NotificationCampaignDto ToDto(NotificationCampaign c) => new(

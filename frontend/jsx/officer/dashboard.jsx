@@ -34,7 +34,9 @@ function BarChart({ data, lang }) {
   const t = useT(lang);
   const W = 560, H = 240, padL = 40, padB = 28, padT = 14;
   const max = Math.max(1, ...data.map((d) => Math.max(d.received, d.resolved)));
-  const niceMax = Math.max(50, Math.ceil(max / 50) * 50);
+  // Làm tròn lên để 4 vạch chia là số nguyên; số liệu nhỏ vẫn thấy được cột.
+  const step = max <= 40 ? 4 : 20;
+  const niceMax = Math.ceil(max / step) * step;
   const chartW = W - padL - 10, chartH = H - padT - padB;
   const groupW = chartW / data.length;
   const barW = Math.min(22, groupW * 0.28);
@@ -102,7 +104,7 @@ function FeedbackHeatmap({ data }) {
   React.useEffect(() => {
     if (!ref.current || mapRef.current) return;
     const map = L.map(ref.current, { scrollWheelZoom: false }).setView([15.119, 108.793], 13);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '&copy; OpenStreetMap contributors &copy; CARTO', subdomains: 'abcd', maxZoom: 19 }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }).addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     return () => { map.remove(); mapRef.current = null; layerRef.current = null; };
@@ -189,7 +191,7 @@ function OfficerDashboard({ lang, navigate }) {
             <KpiCard icon="clock" label={t('kpi_open_requests')} value={k.openRequests.toLocaleString('vi-VN')}/>
             <KpiCard icon="check" label={t('kpi_resolved_requests')} value={k.resolvedRequests.toLocaleString('vi-VN')}/>
             <KpiCard icon="megaphone" label={t('kpi_open_feedback')} value={k.openFeedback.toLocaleString('vi-VN')} delta={deltaFeedback.delta} deltaTone={deltaFeedback.deltaTone}/>
-            <KpiCard icon="shield" label={t('kpi_sla')} value={k.onTimeRate.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + '%'}/>
+            <KpiCard icon="shield" label={t('kpi_sla')} value={k.resolvedRequests ? k.onTimeRate.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + '%' : '—'}/>
           </div>}
       </OpApiState>
 

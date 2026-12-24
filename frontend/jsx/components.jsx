@@ -160,7 +160,7 @@ function Timeline({ items, statusMap, lang }) {
 }
 
 // ---------- Header ----------
-function Header({ lang, setLang, route, navigate, loggedIn, city }) {
+function Header({ lang, setLang, route, navigate, loggedIn, city, userName = '', unread = 0 }) {
   const t = useT(lang);
   const [menuOpen, setMenuOpen] = useState(false);
   const navItems = [
@@ -171,12 +171,11 @@ function Header({ lang, setLang, route, navigate, loggedIn, city }) {
   { key: 'nav_feedback', route: 'feedback' }];
 
   const isActive = (r) => route === r || route.startsWith(r + '/');
-  const unread = window.DATA.notifications.filter((n) => !n.read).length;
 
   return (
     <header style={{ position: 'sticky', top: 0, zIndex: 1000, background: 'rgba(255,255,255,0.94)', backdropFilter: 'blur(10px)', borderBottom: '1px solid var(--line)' }}>
-      <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 16, height: 'var(--header-h)' }}>
-        <a href="#/home" onClick={(e) => {e.preventDefault();navigate('home');}}
+      <div className="container hd-row" style={{ display: 'flex', alignItems: 'center', gap: 16, height: 'var(--header-h)' }}>
+        <a href="#/home" onClick={(e) => {e.preventDefault();navigate('home');}} className="hd-brand"
         style={{ display: 'flex', alignItems: 'center', gap: 11, textDecoration: 'none', color: 'inherit', flex: 'none' }}>
           <Logo size={38} />
           <span style={{ lineHeight: 1.15 }}>
@@ -210,10 +209,10 @@ function Header({ lang, setLang, route, navigate, loggedIn, city }) {
                 <Icon name="bell" size={18} />
                 {unread > 0 && <span style={{ position: 'absolute', top: -3, right: -3, background: 'var(--primary)', color: '#fff', fontSize: 10.5, fontWeight: 700, minWidth: 17, height: 17, borderRadius: 'var(--r-full)', display: 'grid', placeItems: 'center', border: '2px solid #fff' }}>{unread}</span>}
               </button>
-              <button onClick={() => navigate('profile')} aria-label={t('my_profile')}
+              <button onClick={() => navigate('profile')} aria-label={t('my_profile')} className="hd-profile"
             style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1.5px solid var(--line)', background: 'var(--bg)', borderRadius: 'var(--r-full)', padding: '4px 12px 4px 4px', fontWeight: 600, fontSize: 'var(--fs-13)', color: 'var(--ink)' }}>
-                <span style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--primary-soft-2)', color: 'var(--primary)', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 12 }}>MH</span>
-                <span className="hd-username">Minh Hà</span>
+                <span style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--primary-soft-2)', color: 'var(--primary)', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 12 }}>{initialsOf(userName)}</span>
+                <span className="hd-username">{userName.trim().split(/\s+/).slice(-2).join(' ')}</span>
               </button>
             </div> :
 
@@ -234,6 +233,12 @@ function Header({ lang, setLang, route, navigate, loggedIn, city }) {
               {t(n.key)}
             </button>
         )}
+        {loggedIn &&
+        <button onClick={() => {navigate('profile');setMenuOpen(false);}}
+        style={{ textAlign: 'left', border: 'none', background: isActive('profile') ? 'var(--primary-soft)' : 'transparent', color: isActive('profile') ? 'var(--primary)' : 'var(--ink)', fontWeight: 600, fontSize: 'var(--fs-15)', padding: '11px 14px', borderRadius: 'var(--r-md)' }}>
+              {t('my_profile')}
+            </button>
+        }
         </nav>
       }
 
@@ -242,6 +247,12 @@ function Header({ lang, setLang, route, navigate, loggedIn, city }) {
           .hd-nav { display: none !important; }
           .hd-burger { display: grid !important; }
           .hd-username { display: none; }
+        }
+        @media (max-width: 480px) {
+          .hd-row { gap: 8px !important; }
+          .hd-brand { flex: 0 1 auto !important; min-width: 0; gap: 8px !important; }
+          .hd-brand strong { font-size: var(--fs-13) !important; }
+          .hd-profile { display: none !important; }
         }
       `}</style>
     </header>);
@@ -346,13 +357,27 @@ function EmptyState({ icon = 'search', title, sub }) {
 
 }
 
-// ---------- Khối tải tệp (mô phỏng) ----------
+// ---------- Khối tải tệp ----------
+function initialsOf(name) {
+  return String(name || '').trim().split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0].toUpperCase()).join('') || '?';
+}
+
 function UploadBox({ lang, hintKey = 'req_upload_hint', files, setFiles }) {
   const t = useT(lang);
+  const input = useRef(null);
+  const [error, setError] = useState('');
+  const add = (list) => {
+    const picked = Array.from(list);
+    const ok = picked.filter((f) => /\.(pdf|jpe?g|png|mp4)$/i.test(f.name) && f.size > 0 && f.size <= 10 * 1024 * 1024);
+    setError(ok.length === picked.length ? '' : lang === 'en' ? 'Only PDF, JPG, PNG or MP4 files up to 10 MB.' : 'Chỉ nhận tệp PDF, JPG, PNG, MP4 tối đa 10 MB.');
+    setFiles([...files, ...ok]);
+  };
   return (
     <div>
-      <button type="button"
-      onClick={() => setFiles([...files, { name: `tep-dinh-kem-${files.length + 1}.pdf`, size: (Math.random() * 4 + 0.5).toFixed(1) + ' MB' }])}
+      <input ref={input} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.mp4" style={{ display: 'none' }}
+        onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+      <button type="button" onClick={() => input.current.click()}
+      onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files); }}
       style={{ width: '100%', border: '2px dashed var(--line)', borderRadius: 'var(--r-lg)', background: 'var(--bg-soft)', padding: '30px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 9, color: 'var(--ink-3)' }}>
         <span style={{ width: 44, height: 44, borderRadius: '50%', background: 'var(--primary-soft)', color: 'var(--primary)', display: 'grid', placeItems: 'center' }}>
           <Icon name="upload" size={20} />
@@ -360,14 +385,15 @@ function UploadBox({ lang, hintKey = 'req_upload_hint', files, setFiles }) {
         <span style={{ fontSize: 'var(--fs-14)', fontWeight: 600, color: 'var(--ink-2)' }}>{t('req_upload')}</span>
         <span style={{ fontSize: 'var(--fs-13)' }}>{t(hintKey)}</span>
       </button>
+      {error && <p role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fs-13)', marginTop: 8 }}>{error}</p>}
       {files.length > 0 &&
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
           {files.map((f, i) =>
         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px solid var(--line)', borderRadius: 'var(--r-md)', padding: '9px 12px', fontSize: 'var(--fs-14)' }}>
               <Icon name="doc" size={17} style={{ color: 'var(--primary)' }} />
               <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
-              <span style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-13)' }}>{f.size}</span>
-              <button onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label="Xóa tệp"
+              <span style={{ color: 'var(--ink-4)', fontSize: 'var(--fs-13)' }}>{f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB'}</span>
+              <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label={lang === 'en' ? 'Remove file' : 'Xóa tệp'}
           style={{ border: 'none', background: 'none', color: 'var(--ink-4)', display: 'grid', placeItems: 'center', padding: 4 }}>
                 <Icon name="x" size={15} />
               </button>
@@ -381,5 +407,5 @@ function UploadBox({ lang, hintKey = 'req_upload_hint', files, setFiles }) {
 
 Object.assign(window, {
   Icon, Logo, useT, pick, fmtFee, Badge, StatusBadge, Stars, Timeline,
-  Header, Footer, PageHead, EmptyState, UploadBox, TONE_STYLES
+  Header, Footer, PageHead, EmptyState, UploadBox, initialsOf, TONE_STYLES
 });

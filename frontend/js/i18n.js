@@ -172,7 +172,7 @@ window.I18N = {
     req_submit: 'Nộp hồ sơ',
     req_success_title: 'Nộp hồ sơ thành công!',
     req_success_sub: 'Mã hồ sơ của bạn:',
-    req_success_note: 'Vui lòng lưu mã hồ sơ để tra cứu. Kết quả sẽ được thông báo qua SMS và email.',
+    req_success_note: 'Vui lòng lưu mã hồ sơ để tra cứu. Tiến độ và kết quả được báo tại mục Thông báo trên Cổng.',
 
     // Tra cứu hồ sơ
     track_title: 'Tra cứu hồ sơ',
@@ -188,7 +188,7 @@ window.I18N = {
     pay_paid_btn: 'Tôi đã chuyển khoản',
     pay_checking: 'Đang xác nhận thanh toán…',
     pay_success: 'Đã thanh toán thành công',
-    track_sub: 'Nhập mã hồ sơ, số điện thoại hoặc số CCCD',
+    track_sub: 'Nhập mã hồ sơ hoặc số điện thoại',
     track_ph: 'VD: QNG-2026-04812',
     track_btn: 'Tra cứu',
     track_code: 'Mã hồ sơ',
@@ -426,7 +426,7 @@ window.I18N = {
     req_submit: 'Submit application',
     req_success_title: 'Application submitted!',
     req_success_sub: 'Your application code:',
-    req_success_note: 'Please save this code for tracking. Results will be sent via SMS and email.',
+    req_success_note: 'Please save this code for tracking. Progress and results appear under Notifications on the portal.',
 
     track_title: 'Track application',
     req_step_payment: 'Payment',
@@ -441,7 +441,7 @@ window.I18N = {
     pay_paid_btn: 'I have transferred',
     pay_checking: 'Verifying payment…',
     pay_success: 'Payment successful',
-    track_sub: 'Enter your application code, phone number, or citizen ID',
+    track_sub: 'Enter your application code or phone number',
     track_ph: 'e.g. QNG-2026-04812',
     track_btn: 'Track',
     track_code: 'Application code',

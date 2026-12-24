@@ -56,22 +56,22 @@ public sealed class ManageOfficersTests : IDisposable
     [Fact]
     public async Task List_ComputesWorkload_FromOpenRequestsOnly_AndReturnsArea()
     {
-        var officerUserId = Guid.NewGuid();
-        var otherOfficerUserId = Guid.NewGuid();
-        _db.OfficerProfiles.Add(new OfficerProfile
+        // Assignments reference the officer profile id, not the user id.
+        var officer = new OfficerProfile
         {
-            UserId = officerUserId, FullName = "Lê A", Area = "P. Nguyễn Trãi, P. Trần Hưng Đạo"
-        });
-        _db.OfficerProfiles.Add(new OfficerProfile { UserId = otherOfficerUserId, FullName = "Trần B" });
+            UserId = Guid.NewGuid(), FullName = "Lê A", Area = "P. Nguyễn Trãi, P. Trần Hưng Đạo"
+        };
+        var other = new OfficerProfile { UserId = Guid.NewGuid(), FullName = "Trần B" };
+        _db.OfficerProfiles.AddRange(officer, other);
 
         // 3 open + 2 terminal assigned to officer A; 1 open assigned to officer B; 1 unassigned.
         _db.ServiceRequests.AddRange(
-            Request(officerUserId, ServiceRequestStatus.Submitted),
-            Request(officerUserId, ServiceRequestStatus.Processing),
-            Request(officerUserId, ServiceRequestStatus.WaitingSupplement),
-            Request(officerUserId, ServiceRequestStatus.Completed),
-            Request(officerUserId, ServiceRequestStatus.Cancelled),
-            Request(otherOfficerUserId, ServiceRequestStatus.Received),
+            Request(officer.Id, ServiceRequestStatus.Submitted),
+            Request(officer.Id, ServiceRequestStatus.Processing),
+            Request(officer.Id, ServiceRequestStatus.WaitingSupplement),
+            Request(officer.Id, ServiceRequestStatus.Completed),
+            Request(officer.Id, ServiceRequestStatus.Cancelled),
+            Request(other.Id, ServiceRequestStatus.Received),
             Request(null, ServiceRequestStatus.Submitted));
         await _db.SaveChangesAsync();
 

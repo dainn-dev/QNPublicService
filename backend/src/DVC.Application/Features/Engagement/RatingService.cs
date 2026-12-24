@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DVC.Application.Features.Engagement;
 
 public sealed record RateDto(int Score, string? Comment);
-public sealed record RatingDto(Guid Id, Guid UserId, int Score, string? Comment, DateTime CreatedAt);
+public sealed record RatingDto(Guid Id, Guid UserId, int Score, string? Comment, DateTime CreatedAt, string? UserName = null);
 public sealed record RatingSummaryDto(double Average, int Count, IReadOnlyList<RatingDto> Ratings);
 
 public sealed class RatingService
@@ -16,8 +16,11 @@ public sealed class RatingService
     private readonly IAppDbContext _db;
     private readonly ICurrentUser _user;
 
-    public RatingService(IAppDbContext db, ICurrentUser user)
+    private readonly PersonNameResolver _names;
+
+    public RatingService(IAppDbContext db, ICurrentUser user, PersonNameResolver names)
     {
+        _names = names;
         _db = db;
         _user = user;
     }
@@ -27,9 +30,11 @@ public sealed class RatingService
         var ratings = await _db.ServicePointRatings
             .Where(r => r.ServicePointId == servicePointId)
             .OrderByDescending(r => r.CreatedAt)
-            .Select(r => new RatingDto(r.Id, r.UserId, r.Score, r.Comment, r.CreatedAt))
+            .Select(r => new RatingDto(r.Id, r.UserId, r.Score, r.Comment, r.CreatedAt, null))
             .ToListAsync(ct);
-        var avg = ratings.Count == 0 ? 0 : Math.Round(ratings.Average(r => r.Score), 2);
+        var names = await _names.LoadAsync(ratings.Select(r => r.UserId), ct);
+        ratings = ratings.Select(r => r with { UserName = names.Name(r.UserId) }).ToList();
+        var avg = ratings.Count == 0 ? 0 : Math.Round(ratings.Average(r => r.Score), 1);
         return new RatingSummaryDto(avg, ratings.Count, ratings);
     }
 

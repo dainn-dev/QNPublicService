@@ -23,7 +23,7 @@ function SpLocationPicker({ lat, lng, onPick }) {
   React.useEffect(() => {
     if (!ref.current || mapRef.current || typeof L === 'undefined') return;
     const map = L.map(ref.current, { scrollWheelZoom: false }).setView([lat || 15.1205, lng || 108.7945], 14);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '&copy; OSM &copy; CARTO', subdomains: 'abcd', maxZoom: 19 }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }).addTo(map);
     const icon = L.divIcon({ className: '', html: `<div style="width:30px;height:30px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--primary);border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);"></div>`, iconSize: [30, 30], iconAnchor: [15, 27] });
     if (lat && lng) markerRef.current = L.marker([lat, lng], { icon }).addTo(map);
     map.on('click', (e) => {
@@ -41,7 +41,8 @@ function SpLocationPicker({ lat, lng, onPick }) {
 // Modal thêm/sửa điểm dịch vụ
 function SpEditModal({ lang, point, wards, services, onClose, onSave }) {
   const t = useT(lang);
-  const firstWard = wards[0];
+  // Cổng của TP. Quảng Ngãi: mặc định một phường trong tỉnh (mã 51), không phải phường đầu danh sách cả nước.
+  const firstWard = wards.find((w) => w.provinceCode === 51) || wards[0];
   const blank = {
     code: '', vi: '', en: '', address: '', type: 'Ubnd',
     wardCode: firstWard ? firstWard.code : '', provinceCode: firstWard ? firstWard.provinceCode : null,
@@ -103,7 +104,7 @@ function SpEditModal({ lang, point, wards, services, onClose, onSave }) {
               <label className="field-label" htmlFor="sp-ward">{t('sp_filter_ward')}</label>
               <select id="sp-ward" className="select" value={form.wardCode ?? ''} onChange={(e) => setWard(e.target.value)}>
                 {!wards.length && <option value="">—</option>}
-                {wards.map((w) => <option key={w.code} value={w.code}>{w.name}</option>)}
+                {localWards(wards).map((w) => <option key={w.code} value={w.code}>{w.name}</option>)}
               </select>
             </div>
             <div className="field">
@@ -203,11 +204,11 @@ function AdminServicePoints({ lang, showToast }) {
     const call = (modal && modal.id) ? API.admin.updatePoint(modal.id, form) : API.admin.createPoint(form);
     return call
       .then(() => { pointsQ.reload(); setModal(undefined); showToast(t('dt_saved')); })
-      .catch(() => { showToast(t('dt_save_error')); });
+      .catch((err) => { showToast(API.errorDetail(err) || t('dt_save_error')); });
   };
   const del = () => API.admin.deletePoint(deleting.id)
     .then(() => { pointsQ.reload(); setDeleting(null); showToast(t('dt_deleted')); })
-    .catch(() => { showToast(t('dt_save_error')); });
+    .catch((err) => { showToast(API.errorDetail(err) || t('dt_save_error')); });
 
   const selStyle = { width: 'auto', flex: '0 1 auto', paddingTop: 9, paddingBottom: 9, fontSize: 'var(--fs-14)' };
 
@@ -223,7 +224,7 @@ function AdminServicePoints({ lang, showToast }) {
         </div>
         <select className="select" style={selStyle} value={fWard} onChange={(e) => setFWard(e.target.value)} aria-label={t('sp_filter_ward')}>
           <option value="all">{t('sp_filter_ward')}: {t('all')}</option>
-          {wards.map((w) => <option key={w.code} value={w.code}>{w.name}</option>)}
+          {localWards(wards).map((w) => <option key={w.code} value={w.code}>{w.name}</option>)}
         </select>
         <select className="select" style={selStyle} value={fOpen} onChange={(e) => setFOpen(e.target.value)} aria-label={t('tbl_status')}>
           <option value="all">{t('tbl_status')}: {t('all')}</option>
